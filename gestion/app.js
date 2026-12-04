@@ -113,22 +113,47 @@ function evCard(e){
 /* ---------- à faire aujourd'hui ---------- */
 function todos(){
   const out=[],tom=addDays(TODAY,1),wk=addDays(TODAY,-7);
-  S.res.forEach(r=>{const sv=r.suivi||{};
-    if(r.statut==='demande')out.push({r,i:'msg',t:`Répondre à ${r.client}`,s:isL(r)&&r.liv===0?'Demande reçue · fixe le prix de livraison':(r.deco||[]).length&&!r.decoPrix?'Demande reçue · fixe le prix de la déco':'Demande reçue · envoie le devis',m:'devis'});
-    else if(r.statut==='devis'&&paid(r)===0&&r.devisAccepte)out.push({r,i:'euro',t:`${r.client} a accepté le devis`,s:`Attends l’acompte de ${eur(acompte(r))}, puis confirme`});
-    else if(r.statut==='devis'&&paid(r)===0){const j=sv.devis?Math.round((D(TODAY)-D(sv.devis))/864e5):null;
-      if(j===null||j>=2)out.push({r,i:'msg',t:`Relancer ${r.client}`,s:`Devis ${j===null?'envoyé':'envoyé il y a '+j+' j'} · acompte de ${eur(acompte(r))} pas reçu`,m:'relance'})}
-    if(r.statut==='confirmee'&&r.date===tom&&!sv.rappel)out.push({r,i:'msg',t:`Rappel de la veille à ${r.client}`,s:`${isL(r)?'Livraison':'Retrait'} demain à ${r.heure}`,m:'rappel'});
-    if(firm(r)&&r.statut!=='terminee'&&due(r)>0&&(r.date===TODAY||r.retour===TODAY))out.push({r,i:'euro',t:`Encaisser ${eur(due(r))}`,s:`${r.client} · aujourd’hui`});
-    if((r.statut==='confirmee'||r.statut==='livree')&&r.retour<TODAY)out.push({r,i:'check',t:`Clore ${r.client}`,s:'Le retour est passé : marque « Terminé »'});
-    if(r.statut==='terminee'&&!sv.merci&&r.retour<=TODAY&&r.retour>=wk)out.push({r,i:'msg',t:`Dire merci à ${r.client}`,s:'Location terminée',m:'merci'});
+  S.res.forEach(r=>{const sv=r.suivi||{},ok=sv.ok||{};
+    if(r.statut==='demande'){if(!ok.repondre)out.push({r,k:'repondre',i:'msg',t:`Répondre à ${r.client}`,s:isL(r)&&r.liv===0?'Demande reçue · fixe le prix de livraison':(r.deco||[]).length&&!r.decoPrix?'Demande reçue · fixe le prix de la déco':'Demande reçue · envoie le devis',m:'devis'})}
+    else if(r.statut==='devis'&&paid(r)===0&&r.devisAccepte){if(!ok.acompte)out.push({r,k:'acompte',i:'euro',t:`${r.client} a accepté le devis`,s:`Attends l’acompte de ${eur(acompte(r))}, puis confirme`})}
+    else if(r.statut==='devis'&&paid(r)===0){
+      /* dernier contact = devis, relance envoyée ou relance marquée faite : la relance revient 2 j après */
+      const last=[sv.devis,sv.relance,ok.relance].filter(Boolean).sort().pop(),j=last?Math.round((D(TODAY)-D(last))/864e5):null;
+      if(j===null||j>=2)out.push({r,k:'relance',i:'msg',t:`Relancer ${r.client}`,s:`${last&&last!==sv.devis?'Relancé':'Devis envoyé'}${j===null?'':' il y a '+j+' j'} · acompte de ${eur(acompte(r))} pas reçu`,m:'relance'})}
+    if(r.statut==='confirmee'&&r.date===tom&&!sv.rappel)out.push({r,k:'rappel',i:'msg',t:`Rappel de la veille à ${r.client}`,s:`${isL(r)?'Livraison':'Retrait'} demain à ${r.heure}`,m:'rappel'});
+    if(firm(r)&&r.statut!=='terminee'&&due(r)>0&&(r.date===TODAY||r.retour===TODAY)&&ok.encaisser!==TODAY)out.push({r,k:'encaisser',i:'euro',t:`Encaisser ${eur(due(r))}`,s:`${r.client} · aujourd’hui`});
+    if((r.statut==='confirmee'||r.statut==='livree')&&r.retour<TODAY)out.push({r,k:'clore',i:'check',t:`Clore ${r.client}`,s:'Le retour est passé : marque « Terminé »'});
+    if(r.statut==='terminee'&&!sv.merci&&r.retour<=TODAY&&r.retour>=wk)out.push({r,k:'merci',i:'msg',t:`Dire merci à ${r.client}`,s:'Location terminée',m:'merci'});
   });
   return out;
 }
 function todoBlock(){
-  const t=todos();if(!t.length)return '';
-  return `<div class="sec"><h2>À faire · ${t.length}</h2></div>${t.map(x=>`<button class="todo" data-act="todo" data-id="${x.r.id}" data-m="${x.m||''}"><span class="ico">${ic(x.i,16)}</span><span class="grow"><span class="b" style="display:block">${esc(x.t)}</span><span class="sm mut">${esc(x.s)}</span></span>${ic('right',16)}</button>`).join('')}`;
+  const t=todos(),u=S.undo;if(!t.length&&!u)return '';
+  return `<div class="sec"><h2>À faire · ${t.length}</h2><span class="sm mut">glisse à gauche = fait</span></div>
+   ${u?`<div class="undo">${ic('check',14)}<span>${esc(u.t)} · fait</span><button class="lnk" data-act="tdundo">Annuler</button></div>`:''}
+   ${t.map(x=>`<div class="todow"><div class="todobg">${ic('check',18)}C’est fait</div><div class="todof" data-id="${x.r.id}" data-k="${x.k}" data-t="${esc(x.t)}"><button class="todo" data-act="todo" data-id="${x.r.id}" data-m="${x.m||''}"><span class="ico">${ic(x.i,16)}</span><span class="grow"><span class="b" style="display:block">${esc(x.t)}</span><span class="sm mut">${esc(x.s)}</span></span></button><button class="tdok" data-act="tddone" data-id="${x.r.id}" data-k="${x.k}" data-t="${esc(x.t)}" aria-label="C’est fait">${ic('check',18)}</button></div></div>`).join('')}`;
 }
+/* « C'est fait » sur une tâche : mémorisé dans suivi (donc sur tous les appareils), annulable */
+function todoDone(id,k,t){const r=byId(id);if(!r)return;
+  S.undo={id,t,suivi:r.suivi||{},statut:r.statut};
+  if(k==='clore'){r.statut='terminee';saveRes(r,{statut:'terminee'},true)}
+  else{const sv=Object.assign({},r.suivi);
+    if(k==='rappel'||k==='merci')sv[k]=TODAY;else sv.ok=Object.assign({},sv.ok,{[k]:TODAY});
+    r.suivi=sv;saveRes(r,{suivi:sv},true)}
+  render();if(k==='relance')toast('Revient dans 2 j si pas d’acompte')}
+function todoUndo(){const u=S.undo;S.undo=null;const r=u&&byId(u.id);if(!r){render();return}
+  const patch={suivi:u.suivi};r.suivi=u.suivi;if(r.statut!==u.statut){r.statut=u.statut;patch.statut=u.statut}
+  saveRes(r,patch,true);render()}
+/* balayage vers la gauche sur une tâche (téléphone) */
+let swp=null,swAt=0;
+document.addEventListener('touchstart',e=>{const el=e.target.closest('.todof');if(!el)return;const p=e.touches[0];swp={el,x:p.clientX,y:p.clientY,dx:0,on:false}},{passive:true});
+document.addEventListener('touchmove',e=>{if(!swp)return;const p=e.touches[0],dx=p.clientX-swp.x,dy=p.clientY-swp.y;
+  if(!swp.on){if(Math.abs(dy)>10&&Math.abs(dy)>=Math.abs(dx)){swp=null;return}if(Math.abs(dx)<10)return;swp.on=true;swp.el.style.transition='none'}
+  swp.dx=Math.min(0,dx);swp.el.style.transform=`translateX(${swp.dx}px)`},{passive:true});
+const swEnd=()=>{if(!swp)return;const s=swp;swp=null;if(!s.on)return;swAt=Date.now();s.el.style.transition='transform .18s';
+  if(s.dx<-Math.min(110,s.el.offsetWidth*.35)){s.el.style.transform='translateX(-105%)';setTimeout(()=>todoDone(s.el.dataset.id,s.el.dataset.k,s.el.dataset.t),170)}
+  else s.el.style.transform=''};
+document.addEventListener('touchend',swEnd);document.addEventListener('touchcancel',swEnd);
 
 /* ---------- agenda ---------- */
 function vAgenda(){
@@ -592,7 +617,9 @@ document.addEventListener('click',e=>{
   const a=b.dataset.act,g=b.dataset,r=S.sheet&&S.sheet!=='new'?byId(S.sheet)||null:null;
   if(a==='tab'){S.tab=g.t;S.sheet=null;S.sub=null;render();window.scrollTo(0,0)}
   else if(a==='open'){S.msgType='devis';openS(g.id)}
-  else if(a==='todo'){openS(g.id);if(g.m){S.msgType=g.m;S.sub='wa';render()}}
+  else if(a==='tddone'){todoDone(g.id,g.k,g.t)}
+  else if(a==='tdundo'){todoUndo()}
+  else if(a==='todo'){if(Date.now()-swAt<400)return;openS(g.id);if(g.m){S.msgType=g.m;S.sub='wa';render()}}
   else if(a==='new'){if(!S.nf)S.nf=newNf();openS('new')}
   else if(a==='refresh'){flushAll();toast('Actualisation…');setTimeout(()=>refresh(),dirty()?900:0)}
   else if(a==='logout'){flushAll();setTimeout(()=>DB.logout().finally(()=>{S.user=null;S.res=[];S.sheet=null;S.err='';render()}),dirty()?900:0)}
