@@ -62,14 +62,13 @@
   });
 
   /* une base simple : une chaise et un couvert par personne,
-     une table et une nappe pour neuf. */
+     une table pour neuf. */
   function propose() {
     const n = etat.invites;
     const tables = Math.ceil(n / 9);
     etat.qte.chaise = n;
     etat.qte.kit = n;
     etat.qte.ronde = tables;
-    etat.qte.nappe = tables;
     maj();
   }
 

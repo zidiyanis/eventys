@@ -26,7 +26,7 @@ const EVENTYS = {
     { titre: "À partir de 3 € la chaise",
       texte: "Prix à la pièce, affichés en entier sur cette page." },
     { titre: "Je livre et je monte",
-      texte: "Tables montées, nappes posées, chaises placées. Je repasse tout chercher." },
+      texte: "Tables montées, chaises placées. Je repasse tout chercher." },
     { titre: "Réponse dans la journée",
       texte: "Un message WhatsApp, un devis en retour. Rien n'est bloqué avant." }
   ],
@@ -42,12 +42,12 @@ const EVENTYS = {
       texte: "8 à 10 personnes. Pour une seule longue tablée." },
     { id: "mange", nom: "Mange-debout 80×110 cm", prix: 7, unite: "la table",
       texte: "Pour un cocktail ou un vin d'honneur." },
+    { id: "housse", nom: "Housse de mange-debout", prix: 4, unite: "la housse",
+      texte: "Pour habiller le mange-debout. 11 € les deux." },
     { id: "arche", nom: "Arche dorée", prix: 40, unite: "l'arche",
       texte: "Ronde ou rectangulaire. Le coin photo." },
     { id: "kit", nom: "Kit vaisselle", prix: 2, unite: "par personne",
       texte: "Deux assiettes, un verre, les couverts dorés.", parPersonne: 1 },
-    { id: "nappe", nom: "Nappe", prix: 9, unite: "la nappe",
-      texte: "Blanche, repassée, posée par mes soins.", parTable: 9 }
   ],
 
   /* Les lignes de service : pas de montant inventé. */

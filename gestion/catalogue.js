@@ -2,7 +2,7 @@
    (/reserver), le devis (/devis) et le flux calendrier (/api/calendrier).
    Pour changer un prix, un stock ou une photo de ces endroits : c'est ici.
    (Le site vitrine garde sa propre liste dans assets/js/donnees.js.)
-   Nappes absentes pour l'instant : Yanis étudie la revente. */
+   Plus de nappes (ni location ni vente) : décision de Yanis, déc. 2026. */
 (function (root) {
   var CAT = {
     hiverChaise: 2, // prix de la chaise quand le tarif hiver est activé dans les réglages
@@ -17,6 +17,7 @@
       { k: 'ronde',     cat: 'tables',  n: 'Table ronde Ø120 cm',           c: 'table ronde', cp: 'tables rondes',    s: '8 à 10 personnes',             p: 10, stock: 10,   img: 'table-ronde-sauge-dessus-900.webp' },
       { k: 'rect',      cat: 'tables',  n: 'Table rectangulaire 70×180 cm', c: 'table rect.', cp: 'tables rect.',     s: '8 à 10 personnes',             p: 10, stock: 10,   img: 'table-rect-fuchsia-900.webp' },
       { k: 'mange',     cat: 'tables',  n: 'Mange-debout 80×110 cm',        c: 'mange-debout', cp: 'mange-debout',    s: 'pour un cocktail',             p: 7,  stock: null, img: 'mange-debout-habille-900.webp' },
+      { k: 'housse',    cat: 'tables',  n: 'Housse de mange-debout',        c: 'housse', cp: 'housses',               s: '11 € avec le mange-debout',    p: 4,  stock: null, img: 'mange-debout-habille-900.webp' },
       { k: 'arche',     cat: 'deco',    n: 'Arche dorée',                   c: 'arche', cp: 'arches',                 s: 'circulaire ou rectangulaire',  p: 40, stock: 2,    img: 'arche-fleurie-900.webp' },
       { k: 'vaisselle', cat: 'deco',    n: 'Kit vaisselle',                 c: 'kit vaisselle', cp: 'kits vaisselle', s: 'verre, couverts, 2 assiettes', p: 2,  stock: 85,   img: 'vaisselle-couvert-complet-900.webp' }
     ],
