@@ -82,8 +82,10 @@ function brand(k,s){
    waze:'<rect width="48" height="48" rx="11" fill="#33CCFF"/><path fill="#fff" d="M24 10c-8 0-14 5.600-14 12.600 0 2.800 1 5.300 2.700 7.400-.4 1.500-1.200 3-2.400 4 2.300.2 4.400-.5 6.200-1.800 2.200.9 4.600 1.400 7.200 1.400h.3c8 0 14-5.700 14-12.700S32 10 24 10z"/><circle cx="19.500" cy="21" r="1.900" fill="#0B2A3C"/><circle cx="28.500" cy="21" r="1.900" fill="#0B2A3C"/><path d="M19 26c2.500 2.600 7.500 2.600 10 0" fill="none" stroke="#0B2A3C" stroke-width="2" stroke-linecap="round"/><circle cx="18" cy="35" r="2.600" fill="#0B2A3C"/><circle cx="31" cy="35" r="2.600" fill="#0B2A3C"/>',
    gmaps:'<rect width="48" height="48" rx="11" fill="#fff" stroke="#DADCE0" stroke-width="2"/><path fill="#EA4335" d="M24 8c-5.500 0-10 4.300-10 9.800 0 7.200 10 20.200 10 20.200s10-13 10-20.200C34 12.300 29.500 8 24 8z"/><circle cx="24" cy="17.800" r="4" fill="#fff"/><path d="M24 38l6-8" stroke="#FBBC04" stroke-width="3" stroke-linecap="round"/><path d="M14 36l6-4" stroke="#34A853" stroke-width="3" stroke-linecap="round"/>',
    plans:'<rect width="48" height="48" rx="11" fill="#EFEBE2"/><path d="M0 14L22 0h8L0 22z" fill="#A9D1F2"/><path d="M48 30L30 48h18z" fill="#A8DC9B"/><path d="M6 44L44 6" stroke="#F4C35A" stroke-width="3"/><circle cx="24" cy="24" r="9" fill="#2F7DF6"/><path fill="#fff" d="M24 17l5 11-5-2.500L19 28z"/>'
+   ,instagram:'<defs><linearGradient id="igg" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#F9A825"/><stop offset=".5" stop-color="#E91E63"/><stop offset="1" stop-color="#7B1FA2"/></linearGradient></defs><rect width="48" height="48" rx="11" fill="url(#igg)"/><rect x="12" y="12" width="24" height="24" rx="7" fill="none" stroke="#fff" stroke-width="3"/><circle cx="24" cy="24" r="5.500" fill="none" stroke="#fff" stroke-width="3"/><circle cx="31" cy="17" r="1.800" fill="#fff"/>'
+   ,facebook:'<rect width="48" height="48" rx="11" fill="#1877F2"/><path fill="#fff" d="M26.500 40V26h4.700l.7-5.500h-5.400v-3.500c0-1.600.4-2.700 2.700-2.700H32V9.400c-.5-.1-2.200-.2-4.100-.2-4.100 0-6.900 2.500-6.900 7v3.900h-4.600V26H21v14z"/>'
   };
-  return `<svg width="${s}" height="${s}" viewBox="0 0 48 48" aria-hidden="true">${g[k]}</svg>`;
+  return `<svg width="${s}" height="${s}" viewBox="0 0 48 48" aria-hidden="true">${g[k]||''}</svg>`;
 }
 Object.assign(IC,{
  out:'<path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 16l4-4-4-4M14 12H4"/>',
@@ -320,6 +322,44 @@ function msgText(r,type){
 }
 
 /* ---------- réglages ---------- */
+/* ---------- messages Instagram / Messenger (reçus par /api/meta) ---------- */
+const CANAL_N={instagram:'Instagram',messenger:'Messenger',whatsapp:'WhatsApp'};
+const CANAL_LIEN={instagram:'https://www.instagram.com/direct/inbox/',messenger:'https://business.facebook.com/latest/inbox/all',whatsapp:'https://web.whatsapp.com/'};
+const quand=iso=>{const d=new Date(iso),j=localIso(d);return j===TODAY?pad(d.getHours())+':'+pad(d.getMinutes()):d.toLocaleDateString('fr-FR',{day:'numeric',month:'short'})};
+const nomConv=m=>m.nom||('Client '+(CANAL_N[m.canal]||m.canal)+' · '+String(m.conversation).slice(-4));
+const txtMsg=m=>m.texte||((m.pieces&&m.pieces.length)?'📎 Pièce jointe':'(message vide)');
+async function loadMsgs(force){
+  if(S.msgs&&!force){render()}
+  try{S.msgs=await DB.msgs();render()}catch(x){toast('Messages indisponibles')}
+}
+async function openConv(c,v){
+  S.conv={c,v};render();window.scrollTo(0,document.body.scrollHeight);
+  if((S.msgs||[]).some(m=>m.canal===c&&m.conversation===v&&!m.lu)){
+    try{await DB.readConv(c,v);S.msgs.forEach(m=>{if(m.canal===c&&m.conversation===v)m.lu=true});render()}catch(x){}
+  }
+}
+function vMessages(){
+  const M=S.msgs;
+  if(!M)return `<div class="hd"><div class="grow"><h1>Messages</h1></div></div><div class="load">Chargement…</div>`;
+  if(S.conv){
+    const {c,v}=S.conv,fil=M.filter(m=>m.canal===c&&m.conversation===v).slice().reverse();
+    const bul=m=>`<div style="display:flex;justify-content:${m.de_moi?'flex-end':'flex-start'};margin:6px 0"><div style="max-width:80%;padding:9px 12px;border-radius:16px;${m.de_moi?'background:#6d1a2a;color:#fff;border-bottom-right-radius:4px':'background:#efe6da;border-bottom-left-radius:4px'}"><div style="white-space:pre-wrap;word-break:break-word">${esc(txtMsg(m))}</div><div style="font-size:11px;opacity:.65;margin-top:3px;text-align:right">${quand(m.envoye_le)}</div></div></div>`;
+    return `<div class="hd"><button class="rb" data-act="convback" aria-label="Retour">${ic('left',22)}</button><div class="grow"><h1 style="font-size:22px">${esc(fil.length?nomConv(fil[0]):'Conversation')}</h1><div class="mut">${CANAL_N[c]||c}</div></div></div>
+    <div style="padding:4px 2px 12px">${fil.map(bul).join('')}</div>
+    <a class="btn" target="_blank" rel="noopener" href="${CANAL_LIEN[c]||'#'}">${ic('msg',18)}Répondre dans ${CANAL_N[c]||c}</a>
+    <div class="sm mut" style="text-align:center;margin:10px 0 20px">Les réponses automatiques arrivent à l’étape suivante.</div>`;
+  }
+  const convs=[],vu={};
+  M.forEach(m=>{const k=m.canal+'|'+m.conversation;if(!vu[k]){vu[k]={m,nl:0};convs.push(vu[k])}if(!m.lu&&!m.de_moi)vu[k].nl++});
+  const ligne=x=>`<button class="box row" data-act="conv" data-c="${esc(x.m.canal)}" data-v="${esc(x.m.conversation)}" style="width:100%;text-align:left;margin-bottom:8px;cursor:pointer">
+    ${brand(x.m.canal==='messenger'?'facebook':x.m.canal,40)}
+    <div class="grow" style="min-width:0"><div class="row" style="gap:6px"><span class="grow ${x.nl?'b':''}" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(nomConv(x.m))}</span><span class="sm mut">${quand(x.m.envoye_le)}</span></div>
+    <div class="sm ${x.nl?'b':'mut'}" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${x.m.de_moi?'Toi : ':''}${esc(txtMsg(x.m))}</div></div>
+    ${x.nl?`<b style="min-width:20px;height:20px;border-radius:10px;background:#b3261e;color:#fff;font-size:12px;line-height:20px;text-align:center">${x.nl}</b>`:''}</button>`;
+  return `<div class="hd"><div class="grow"><h1>Messages</h1><div class="mut">Instagram et Facebook</div></div><button class="rb" data-act="msgsync" aria-label="Actualiser">${ic('sync',20)}</button></div>
+  ${convs.length?convs.map(ligne).join(''):`<div class="box sm mut">Aucun message pour l’instant. Chaque DM reçu sur Instagram ou sur la Page Facebook arrivera ici, avec une alerte Discord.</div>`}`;
+}
+
 function vReglages(){
   const s=S.set,host=location.host,ics=S.ics?`https://${host}/api/calendrier?t=${S.ics}`:'',lien=`https://${host}/reserver`;
   const tp=S.tpl,custom=!!(s.msgs&&s.msgs[tp]);
@@ -515,7 +555,9 @@ const REAL={
   async delRes(id){ok(await sb.from('reservations').delete().eq('id',id))},
   async insPay(o){return ok(await sb.from('paiements').insert(o).select().single())},
   async delPay(id){ok(await sb.from('paiements').delete().eq('id',id))},
-  async saveSet(d){ok(await sb.from('reglages').update({donnees:d}).eq('id',1).select('id').single())}
+  async saveSet(d){ok(await sb.from('reglages').update({donnees:d}).eq('id',1).select('id').single())},
+  async msgs(){return ok(await sb.from('messages').select('id,canal,conversation,de_moi,texte,pieces,envoye_le,lu,nom').order('envoye_le',{ascending:false}).limit(1000))},
+  async readConv(c,v){ok(await sb.from('messages').update({lu:true}).eq('canal',c).eq('conversation',v).eq('lu',false))}
 };
 function mockDb(){
   let n=1;const id=()=>'m'+(n++),d=k=>addDays(TODAY,k),cp=v=>v===undefined?v:JSON.parse(JSON.stringify(v));
@@ -540,7 +582,13 @@ function mockDb(){
    delRes:async i=>{const k=R.findIndex(r=>r.id===i);if(k>=0)R.splice(k,1);return wait()},
    insPay:async o=>{const x=Object.assign({id:id()},o);P.push(x);return wait(x)},
    delPay:async i=>{const k=P.findIndex(p=>p.id===i);if(k>=0)P.splice(k,1);return wait()},
-   saveSet:async v=>{set=cp(v);return wait()}};
+   saveSet:async v=>{set=cp(v);return wait()},
+   msgs:()=>{const t=k=>new Date(Date.now()-k*60000).toISOString();return wait([
+    {id:4,canal:'instagram',conversation:'111',de_moi:false,texte:'Super merci, et pour la livraison à Sarcelles ?',envoye_le:t(5),lu:false},
+    {id:3,canal:'instagram',conversation:'111',de_moi:true,texte:'Bonjour ! 3 € la chaise, 10 € la table ☺️',envoye_le:t(30),lu:true},
+    {id:2,canal:'instagram',conversation:'111',de_moi:false,texte:'Bonjour, vous louez des chaises pour un mariage ?',envoye_le:t(40),lu:true},
+    {id:1,canal:'messenger',conversation:'222',de_moi:false,texte:'Dispo le 20 juin ?',envoye_le:t(1500),lu:true}])},
+   readConv:async()=>wait()};
 }
 const DB=MOCK?mockDb():REAL;
 
@@ -562,7 +610,7 @@ function saveSet(now){setDirty=true;clearTimeout(setTimer);if(now)flushSet();els
 function flushAll(){Object.keys(pend).forEach(flushRes);flushSet()}
 let lastLoad=0;
 async function refresh(first){
-  try{apply(await DB.load());lastLoad=Date.now();S.err='';if(!first)render()}
+  try{apply(await DB.load());lastLoad=Date.now();S.err='';if(!first)render();DB.msgs().then(m=>{S.msgs=m;render()},()=>{})}
   catch(e){console.error(e);if(first)S.err='Impossible de charger les données. Vérifie ta connexion, puis recharge la page.';else toast('Connexion impossible')}
 }
 function download(name,text,mime){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:mime}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}
@@ -594,9 +642,10 @@ function render(){
   if(!S.user){app.innerHTML=vLogin();tabs.style.display='none';$('#layer').innerHTML='';document.body.style.overflow='';return}
   if(S.err){app.innerHTML=`<div class="load"><div style="text-align:center"><div class="tip bad" style="margin-bottom:12px">${esc(S.err)}</div><button class="btn s" data-act="refresh">Réessayer</button></div></div>`;tabs.style.display='none';$('#layer').innerHTML='';return}
   tabs.style.display='';
-  app.innerHTML=S.tab==='agenda'?vAgenda():S.tab==='liste'?vListe():S.tab==='stats'?vStats():vReglages();
-  const T=[['agenda','cal','Agenda'],['liste','list','Réservations'],['stats','chart','Stats'],['reglages','gear','Réglages']];
-  tabs.innerHTML=T.map(t=>`<button class="tab" data-act="tab" data-t="${t[0]}" ${S.tab===t[0]?'aria-current="page"':''}>${ic(t[1])}<span>${t[2]}</span></button>`).join('');
+  app.innerHTML=S.tab==='agenda'?vAgenda():S.tab==='liste'?vListe():S.tab==='messages'?vMessages():S.tab==='stats'?vStats():vReglages();
+  const T=[['agenda','cal','Agenda'],['liste','list','Réservations'],['messages','msg','Messages'],['stats','chart','Stats'],['reglages','gear','Réglages']];
+  const nl=(S.msgs||[]).filter(m=>!m.lu&&!m.de_moi).length;
+  tabs.innerHTML=T.map(t=>`<button class="tab" data-act="tab" data-t="${t[0]}" ${S.tab===t[0]?'aria-current="page"':''} style="position:relative">${ic(t[1])}<span>${t[2]}</span>${t[0]==='messages'&&nl?`<b style="position:absolute;top:2px;right:calc(50% - 20px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#b3261e;color:#fff;font-size:11px;line-height:18px">${nl}</b>`:''}</button>`).join('');
   const old=document.querySelector('.sheet.main'),top=old?old.scrollTop:0;
   let h='';
   const r=S.sheet&&S.sheet!=='new'?byId(S.sheet)||null:null;
@@ -615,7 +664,10 @@ const cleanItems=it=>{const o={};for(const k in it)if(it[k]>0)o[k]=it[k];return 
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-act]');if(!b)return;
   const a=b.dataset.act,g=b.dataset,r=S.sheet&&S.sheet!=='new'?byId(S.sheet)||null:null;
-  if(a==='tab'){S.tab=g.t;S.sheet=null;S.sub=null;render();window.scrollTo(0,0)}
+  if(a==='tab'){S.tab=g.t;S.sheet=null;S.sub=null;S.conv=null;render();window.scrollTo(0,0);if(g.t==='messages')loadMsgs()}
+  else if(a==='conv'){openConv(g.c,g.v)}
+  else if(a==='convback'){S.conv=null;render();window.scrollTo(0,0)}
+  else if(a==='msgsync'){loadMsgs(true)}
   else if(a==='open'){S.msgType='devis';openS(g.id)}
   else if(a==='tddone'){todoDone(g.id,g.k,g.t)}
   else if(a==='tdundo'){todoUndo()}
