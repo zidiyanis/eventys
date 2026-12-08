@@ -14,11 +14,11 @@
     ],
     items: [
       { k: 'chaise',    cat: 'assises', n: 'Chaise Napoléon blanche',       c: 'chaise', cp: 'chaises',               s: 'la pièce',                     p: 3,  stock: 100,  img: 'chaise-terrasse-900.webp' },
-      { k: 'ronde',     cat: 'tables',  n: 'Table ronde Ø120 cm',           c: 'table ronde', cp: 'tables rondes',    s: '8 à 10 personnes',             p: 10, stock: 8,    img: 'table-ronde-sauge-dessus-900.webp' },
+      { k: 'ronde',     cat: 'tables',  n: 'Table ronde Ø120 cm',           c: 'table ronde', cp: 'tables rondes',    s: '8 à 10 personnes',             p: 10, stock: 10,   img: 'table-ronde-sauge-dessus-900.webp' },
       { k: 'rect',      cat: 'tables',  n: 'Table rectangulaire 70×180 cm', c: 'table rect.', cp: 'tables rect.',     s: '8 à 10 personnes',             p: 10, stock: 10,   img: 'table-rect-fuchsia-900.webp' },
       { k: 'mange',     cat: 'tables',  n: 'Mange-debout 80×110 cm',        c: 'mange-debout', cp: 'mange-debout',    s: 'pour un cocktail',             p: 7,  stock: null, img: 'mange-debout-habille-900.webp' },
       { k: 'arche',     cat: 'deco',    n: 'Arche dorée',                   c: 'arche', cp: 'arches',                 s: 'circulaire ou rectangulaire',  p: 40, stock: 2,    img: 'arche-fleurie-900.webp' },
-      { k: 'vaisselle', cat: 'deco',    n: 'Kit vaisselle',                 c: 'kit vaisselle', cp: 'kits vaisselle', s: 'verre, couverts, 2 assiettes', p: 2,  stock: 75,   img: 'vaisselle-couvert-complet-900.webp' }
+      { k: 'vaisselle', cat: 'deco',    n: 'Kit vaisselle',                 c: 'kit vaisselle', cp: 'kits vaisselle', s: 'verre, couverts, 2 assiettes', p: 2,  stock: 85,   img: 'vaisselle-couvert-complet-900.webp' }
     ],
     /* Décoration : prix sur devis, jamais affiché au client. Yanis fixe le
        montant dans l'app (ligne « Décoration » du devis). Les clés doivent
