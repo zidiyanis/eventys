@@ -330,7 +330,14 @@ const nomConv=m=>m.nom||('Client '+(CANAL_N[m.canal]||m.canal)+' · '+String(m.c
 const txtMsg=m=>m.texte||((m.pieces&&m.pieces.length)?'📎 Pièce jointe':'(message vide)');
 async function loadMsgs(force){
   if(S.msgs&&!force){render()}
-  try{S.msgs=await DB.msgs();render()}catch(x){toast('Messages indisponibles')}
+  try{const [m,b,r]=await Promise.all([DB.msgs(),DB.brouillons(),DB.regs()]);S.msgs=m;S.brs=b;S.regs=r;render()}catch(x){toast('Messages indisponibles')}
+}
+const brDe=(c,v)=>(S.brs||[]).find(b=>b.canal===c&&b.conversation===v);
+const regDe=(c,v)=>(S.regs||[]).find(r=>r.canal===c&&r.conversation===v);
+async function robotAct(body,okMsg){
+  if(S.busyBot)return;S.busyBot=true;render();
+  try{await DB.robot(body);toast(okMsg);await loadMsgs(true)}catch(x){toast(x.message||'Échec')}
+  S.busyBot=false;render();
 }
 async function openConv(c,v){
   S.conv={c,v};render();window.scrollTo(0,document.body.scrollHeight);
@@ -346,8 +353,16 @@ function vMessages(){
     const bul=m=>`<div style="display:flex;justify-content:${m.de_moi?'flex-end':'flex-start'};margin:6px 0"><div style="max-width:80%;padding:9px 12px;border-radius:16px;${m.de_moi?'background:#6d1a2a;color:#fff;border-bottom-right-radius:4px':'background:#efe6da;border-bottom-left-radius:4px'}"><div style="white-space:pre-wrap;word-break:break-word">${esc(txtMsg(m))}</div><div style="font-size:11px;opacity:.65;margin-top:3px;text-align:right">${quand(m.envoye_le)}</div></div></div>`;
     return `<div class="hd"><button class="rb" data-act="convback" aria-label="Retour">${ic('left',22)}</button><div class="grow"><h1 style="font-size:22px">${esc(fil.length?nomConv(fil[0]):'Conversation')}</h1><div class="mut">${CANAL_N[c]||c}</div></div></div>
     <div style="padding:4px 2px 12px">${fil.map(bul).join('')}</div>
-    <a class="btn" target="_blank" rel="noopener" href="${CANAL_LIEN[c]||'#'}">${ic('msg',18)}Répondre dans ${CANAL_N[c]||c}</a>
-    <div class="sm mut" style="text-align:center;margin:10px 0 20px">Les réponses automatiques arrivent à l’étape suivante.</div>`;
+    ${(()=>{const b=brDe(c,v);if(!b)return '';
+      return `<div class="box" style="margin-bottom:12px;border:2px solid var(--accent)">
+        <div class="b" style="margin-bottom:4px">${b.decision==='repondre'?'🤖 Réponse proposée par le robot':'🙋 À toi de voir'}</div>
+        ${b.resume?`<div class="sm mut" style="margin-bottom:8px">${esc(b.resume)}</div>`:''}
+        <textarea id="brtxt" rows="4" style="width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:12px;padding:10px;font:inherit;resize:vertical">${esc(b.texte||'')}</textarea>
+        ${b.erreur?`<div class="tip bad sm" style="margin-top:8px">${esc(b.erreur)}</div>`:''}
+        <div class="row" style="gap:8px;margin-top:10px"><button class="btn" data-act="brsend" data-id="${b.id}" ${S.busyBot?'disabled':''} style="flex:2">${ic('check',18)}Envoyer</button><button class="btn ghost" data-act="brskip" data-id="${b.id}" ${S.busyBot?'disabled':''} style="flex:1">Ignorer</button></div>
+      </div>`})()}
+    <a class="btn ghost" target="_blank" rel="noopener" href="${CANAL_LIEN[c]||'#'}">${ic('msg',18)}Ouvrir dans ${CANAL_N[c]||c}</a>
+    ${(()=>{const r=regDe(c,v),on=r?r.robot:true;return `<div class="box" style="margin:12px 0 20px;padding:0">${sw(on,'robotconv',`data-c="${esc(c)}" data-v="${esc(v)}" data-on="${on?0:1}"`)}<div class="grow"><div class="b">Robot dans cette conversation</div><div class="sm mut">${on?'Il prépare les réponses ici':'Coupé : il ne répond jamais ici'}</div></div><span class="sw"></span></button></div>`})()}`;
   }
   const convs=[],vu={};
   M.forEach(m=>{const k=m.canal+'|'+m.conversation;if(!vu[k]){vu[k]={m,nl:0};convs.push(vu[k])}if(!m.lu&&!m.de_moi)vu[k].nl++});
@@ -355,8 +370,11 @@ function vMessages(){
     ${brand(x.m.canal==='messenger'?'facebook':x.m.canal,40)}
     <div class="grow" style="min-width:0"><div class="row" style="gap:6px"><span class="grow ${x.nl?'b':''}" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(nomConv(x.m))}</span><span class="sm mut">${quand(x.m.envoye_le)}</span></div>
     <div class="sm ${x.nl?'b':'mut'}" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${x.m.de_moi?'Toi : ':''}${esc(txtMsg(x.m))}</div></div>
-    ${x.nl?`<b style="min-width:20px;height:20px;border-radius:10px;background:#b3261e;color:#fff;font-size:12px;line-height:20px;text-align:center">${x.nl}</b>`:''}</button>`;
+    ${brDe(x.m.canal,x.m.conversation)?'<span title="Réponse à valider" style="font-size:18px">🤖</span>':''}${x.nl?`<b style="min-width:20px;height:20px;border-radius:10px;background:#b3261e;color:#fff;font-size:12px;line-height:20px;text-align:center">${x.nl}</b>`:''}</button>`;
+  const nb=(S.brs||[]).length,auto=!!(S.set&&S.set.robotAuto);
   return `<div class="hd"><div class="grow"><h1>Messages</h1><div class="mut">Instagram et Facebook</div></div><button class="rb" data-act="msgsync" aria-label="Actualiser">${ic('sync',20)}</button></div>
+  <div class="box" style="padding:0;margin-bottom:12px">${sw(auto,'robotauto')}<div class="grow"><div class="b">Réponses automatiques</div><div class="sm mut">${auto?'Le robot envoie seul les réponses simples':'Tu valides chaque réponse avant l’envoi'}</div></div><span class="sw"></span></button></div>
+  ${nb?`<div class="tip" style="margin-bottom:12px">🤖 ${nb} réponse${nb>1?'s':''} à valider</div>`:''}
   ${convs.length?convs.map(ligne).join(''):`<div class="box sm mut">Aucun message pour l’instant. Chaque DM reçu sur Instagram ou sur la Page Facebook arrivera ici, avec une alerte Discord.</div>`}`;
 }
 
@@ -557,7 +575,10 @@ const REAL={
   async delPay(id){ok(await sb.from('paiements').delete().eq('id',id))},
   async saveSet(d){ok(await sb.from('reglages').update({donnees:d}).eq('id',1).select('id').single())},
   async msgs(){return ok(await sb.from('messages').select('id,canal,conversation,de_moi,texte,pieces,envoye_le,lu,nom').order('envoye_le',{ascending:false}).limit(1000))},
-  async readConv(c,v){ok(await sb.from('messages').update({lu:true}).eq('canal',c).eq('conversation',v).eq('lu',false))}
+  async readConv(c,v){ok(await sb.from('messages').update({lu:true}).eq('canal',c).eq('conversation',v).eq('lu',false))},
+  async brouillons(){return ok(await sb.from('brouillons').select('id,canal,conversation,decision,categorie,texte,resume,erreur,cree_le').eq('statut','a_valider').order('cree_le',{ascending:false}))},
+  async regs(){return ok(await sb.from('conv_reglages').select('canal,conversation,robot,categorie'))},
+  async robot(body){const {data}=await sb.auth.getSession();const r=await fetch(SB_URL+'/functions/v1/messagerie',{method:'POST',headers:{'Content-Type':'application/json',apikey:SB_KEY,Authorization:'Bearer '+(data.session&&data.session.access_token||'')},body:JSON.stringify(body)});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.erreur||'Envoi impossible');return j}
 };
 function mockDb(){
   let n=1;const id=()=>'m'+(n++),d=k=>addDays(TODAY,k),cp=v=>v===undefined?v:JSON.parse(JSON.stringify(v));
@@ -588,7 +609,10 @@ function mockDb(){
     {id:3,canal:'instagram',conversation:'111',de_moi:true,texte:'Bonjour ! 3 € la chaise, 10 € la table ☺️',envoye_le:t(30),lu:true},
     {id:2,canal:'instagram',conversation:'111',de_moi:false,texte:'Bonjour, vous louez des chaises pour un mariage ?',envoye_le:t(40),lu:true},
     {id:1,canal:'messenger',conversation:'222',de_moi:false,texte:'Dispo le 20 juin ?',envoye_le:t(1500),lu:true}])},
-   readConv:async()=>wait()};
+   readConv:async()=>wait(),
+   brouillons:()=>wait([{id:9,canal:'instagram',conversation:'111',decision:'repondre',categorie:'livraison',texte:'Oui, on livre à Sarcelles ! Le prix dépend de l’adresse : vous me la donnez ? Sinon le retrait au box de Soisy est gratuit ☺️',resume:'Demande le prix de livraison à Sarcelles.'}]),
+   regs:()=>wait([{canal:'messenger',conversation:'222',robot:false,categorie:'existante'}]),
+   robot:async b=>{await wait();return {ok:true}}};
 }
 const DB=MOCK?mockDb():REAL;
 
@@ -610,7 +634,7 @@ function saveSet(now){setDirty=true;clearTimeout(setTimer);if(now)flushSet();els
 function flushAll(){Object.keys(pend).forEach(flushRes);flushSet()}
 let lastLoad=0;
 async function refresh(first){
-  try{apply(await DB.load());lastLoad=Date.now();S.err='';if(!first)render();DB.msgs().then(m=>{S.msgs=m;render()},()=>{})}
+  try{apply(await DB.load());lastLoad=Date.now();S.err='';if(!first)render();loadMsgs(true)}
   catch(e){console.error(e);if(first)S.err='Impossible de charger les données. Vérifie ta connexion, puis recharge la page.';else toast('Connexion impossible')}
 }
 function download(name,text,mime){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:mime}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}
@@ -668,6 +692,10 @@ document.addEventListener('click',e=>{
   else if(a==='conv'){openConv(g.c,g.v)}
   else if(a==='convback'){S.conv=null;render();window.scrollTo(0,0)}
   else if(a==='msgsync'){loadMsgs(true)}
+  else if(a==='brsend'){const t=($('#brtxt')||{}).value||'';robotAct({action:'envoyer',id:+g.id,texte:t},'Message envoyé')}
+  else if(a==='brskip'){robotAct({action:'ignorer',id:+g.id},'Proposition ignorée')}
+  else if(a==='robotconv'){robotAct({action:'robot',canal:g.c,conversation:g.v,on:g.on==='1'},g.on==='1'?'Robot activé ici':'Robot coupé ici')}
+  else if(a==='robotauto'){if(!S.set.robotAuto&&!confirm('Le robot enverra seul les réponses simples (prix, livraison, articles). Les devis, acomptes et cas délicats restent pour toi. Activer ?'))return;S.set.robotAuto=!S.set.robotAuto;saveSet(true);render()}
   else if(a==='open'){S.msgType='devis';openS(g.id)}
   else if(a==='tddone'){todoDone(g.id,g.k,g.t)}
   else if(a==='tdundo'){todoUndo()}
