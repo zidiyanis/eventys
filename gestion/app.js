@@ -330,7 +330,7 @@ const nomConv=m=>m.nom||('Client '+(CANAL_N[m.canal]||m.canal)+' · '+String(m.c
 const txtMsg=m=>m.texte||((m.pieces&&m.pieces.length)?'📎 Pièce jointe':'(message vide)');
 async function loadMsgs(force){
   if(S.msgs&&!force){render()}
-  try{const [m,b,r]=await Promise.all([DB.msgs(),DB.brouillons(),DB.regs()]);S.msgs=m;S.brs=b;S.regs=r;render()}catch(x){toast('Messages indisponibles')}
+  try{const [m,b,r]=await Promise.all([DB.msgs(),DB.brouillons(),DB.regs()]);S.msgs=m;S.brs=b;S.regs=r;if(!MOCK)lsSet('ev-msgs-v1',{m:m.slice(0,60),b:b,r:r});render()}catch(x){toast('Messages indisponibles')}
 }
 const brDe=(c,v)=>(S.brs||[]).find(b=>b.canal===c&&b.conversation===v);
 const regDe=(c,v)=>(S.regs||[]).find(r=>r.canal===c&&r.conversation===v);
@@ -574,7 +574,7 @@ const REAL={
   async insPay(o){return ok(await sb.from('paiements').insert(o).select().single())},
   async delPay(id){ok(await sb.from('paiements').delete().eq('id',id))},
   async saveSet(d){ok(await sb.from('reglages').update({donnees:d}).eq('id',1).select('id').single())},
-  async msgs(){return ok(await sb.from('messages').select('id,canal,conversation,de_moi,texte,pieces,envoye_le,lu,nom').order('envoye_le',{ascending:false}).limit(1000))},
+  async msgs(){return ok(await sb.from('messages').select('id,canal,conversation,de_moi,texte,pieces,envoye_le,lu,nom').order('envoye_le',{ascending:false}).limit(200))},
   async readConv(c,v){ok(await sb.from('messages').update({lu:true}).eq('canal',c).eq('conversation',v).eq('lu',false))},
   async brouillons(){return ok(await sb.from('brouillons').select('id,canal,conversation,decision,categorie,texte,resume,erreur,cree_le').eq('statut','a_valider').order('cree_le',{ascending:false}))},
   async regs(){return ok(await sb.from('conv_reglages').select('canal,conversation,robot,categorie'))},
@@ -633,8 +633,11 @@ function flushSet(){clearTimeout(setTimer);if(!setDirty)return;setDirty=false;tr
 function saveSet(now){setDirty=true;clearTimeout(setTimer);if(now)flushSet();else setTimer=setTimeout(flushSet,700)}
 function flushAll(){Object.keys(pend).forEach(flushRes);flushSet()}
 let lastLoad=0;
+const CACHE_K='ev-cache-v1';
+const cacheGet=()=>MOCK?null:lsGet(CACHE_K,null);
+const cacheSet=d=>{if(!MOCK)lsSet(CACHE_K,d)};
 async function refresh(first){
-  try{apply(await DB.load());lastLoad=Date.now();S.err='';if(!first)render();loadMsgs(true)}
+  try{const d=await DB.load();lastLoad=Date.now();if(!first&&dirty())return;apply(d);cacheSet(d);S.err='';if(!first)render();loadMsgs(true)}
   catch(e){console.error(e);if(first)S.err='Impossible de charger les données. Vérifie ta connexion, puis recharge la page.';else toast('Connexion impossible')}
 }
 function download(name,text,mime){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:mime}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}
@@ -702,7 +705,7 @@ document.addEventListener('click',e=>{
   else if(a==='todo'){if(Date.now()-swAt<400)return;openS(g.id);if(g.m){S.msgType=g.m;S.sub='wa';render()}}
   else if(a==='new'){if(!S.nf)S.nf=newNf();openS('new')}
   else if(a==='refresh'){flushAll();toast('Actualisation…');setTimeout(()=>refresh(),dirty()?900:0)}
-  else if(a==='logout'){flushAll();setTimeout(()=>DB.logout().finally(()=>{S.user=null;S.res=[];S.sheet=null;S.err='';render()}),dirty()?900:0)}
+  else if(a==='logout'){flushAll();setTimeout(()=>DB.logout().finally(()=>{S.user=null;S.res=[];S.msgs=null;S.brs=null;S.sheet=null;S.err='';try{localStorage.removeItem(CACHE_K);localStorage.removeItem('ev-msgs-v1')}catch(e){}render()}),dirty()?900:0)}
   else if(a==='csv'){exportCsv();toast('Fichier CSV prêt')}
   else if(a==='backup'){download('eventys-sauvegarde-'+TODAY+'.json',JSON.stringify({date:TODAY,reglages:S.set,reservations:S.res},null,1),'application/json');toast('Sauvegarde prête')}
   else if(a==='stab'){S.stab=g.v;render()}
@@ -802,6 +805,10 @@ setInterval(()=>{if(!document.hidden&&idle()&&Date.now()-lastLoad>110000)refresh
     sb=window.supabase.createClient(SB_URL,SB_KEY);
   }
   try{S.user=await DB.session()}catch(e){console.error(e)}
+  const c=S.user&&cacheGet();
+  if(c){/* affichage immédiat de la dernière copie, puis mise à jour */
+    try{apply(c);const mc=lsGet('ev-msgs-v1',null);if(mc){S.msgs=mc.m;S.brs=mc.b;S.regs=mc.r}}catch(e){console.error(e)}
+    S.ready=true;render();refresh();return}
   if(S.user)await refresh(true);
   S.ready=true;render();
 })();
