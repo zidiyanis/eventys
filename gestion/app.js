@@ -336,8 +336,15 @@ const brDe=(c,v)=>(S.brs||[]).find(b=>b.canal===c&&b.conversation===v);
 const regDe=(c,v)=>(S.regs||[]).find(r=>r.canal===c&&r.conversation===v);
 async function robotAct(body,okMsg){
   if(S.busyBot)return;S.busyBot=true;render();
-  try{await DB.robot(body);toast(okMsg);await loadMsgs(true)}catch(x){toast(x.message||'Échec')}
+  try{await DB.robot(body);toast(okMsg);if(body.action==='envoyer'||body.action==='ignorer')S.conv=null;await loadMsgs(true)}catch(x){toast(x.message||'Échec')}
   S.busyBot=false;render();
+}
+const position=()=>new Promise(ok=>{if(!navigator.geolocation)return ok(null);navigator.geolocation.getCurrentPosition(p=>ok({lat:p.coords.latitude,lng:p.coords.longitude}),()=>ok(null),{timeout:6000,maximumAge:120000})});
+async function calcTrajet(r){
+  S.traj=S.traj||{};if(S.traj[r.id]==='busy')return;S.traj[r.id]='busy';render();
+  try{const orig=await position();S.traj[r.id]=Object.assign(await DB.trajet({dest:addrOf(r),orig}),{t:Date.now()})}
+  catch(x){S.traj[r.id]={err:x.message||'Calcul impossible'}}
+  render();
 }
 async function openConv(c,v){
   S.conv={c,v};render();window.scrollTo(0,document.body.scrollHeight);
@@ -372,9 +379,19 @@ function vMessages(){
     <div class="sm ${x.nl?'b':'mut'}" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${x.m.de_moi?'Toi : ':''}${esc(txtMsg(x.m))}</div></div>
     ${brDe(x.m.canal,x.m.conversation)?'<span title="Réponse à valider" style="font-size:18px">🤖</span>':''}${x.nl?`<b style="min-width:20px;height:20px;border-radius:10px;background:#b3261e;color:#fff;font-size:12px;line-height:20px;text-align:center">${x.nl}</b>`:''}</button>`;
   const nb=(S.brs||[]).length,auto=!!(S.set&&S.set.robotAuto);
-  return `<div class="hd"><div class="grow"><h1>Messages</h1><div class="mut">Instagram et Facebook</div></div><button class="rb" data-act="msgsync" aria-label="Actualiser">${ic('sync',20)}</button></div>
-  <div class="box" style="padding:0;margin-bottom:12px">${sw(auto,'robotauto')}<div class="grow"><div class="b">Réponses automatiques</div><div class="sm mut">${auto?'Le robot envoie seul les réponses simples':'Tu valides chaque réponse avant l’envoi'}</div></div><span class="sw"></span></button></div>
-  ${nb?`<div class="tip" style="margin-bottom:12px">🤖 ${nb} réponse${nb>1?'s':''} à valider</div>`:''}
+  if(!S.allConv){
+    const dernier=b=>M.find(m=>m.canal===b.canal&&m.conversation===b.conversation&&!m.de_moi)||M.find(m=>m.canal===b.canal&&m.conversation===b.conversation);
+    const carte=b=>{const m=dernier(b),nom=m?nomConv(m):nomConv(b);
+      return `<button class="box" data-act="conv" data-c="${esc(b.canal)}" data-v="${esc(b.conversation)}" style="display:block;width:100%;text-align:left;margin-bottom:10px;cursor:pointer;border:1.5px solid var(--line)">
+      <div class="row" style="gap:10px">${brand(b.canal==='messenger'?'facebook':b.canal,34)}<div class="grow" style="min-width:0"><div class="b" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(nom)}</div><div class="sm mut">${CANAL_N[b.canal]||b.canal} · ${quand(m?m.envoye_le:b.cree_le)}</div></div>${ic('right',18)}</div>
+      ${m&&!m.de_moi?`<div class="sm" style="margin-top:10px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical">« ${esc(txtMsg(m))} »</div>`:''}
+      <div class="sm" style="margin-top:8px;padding:8px 10px;border-radius:10px;background:var(--card2);overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical">${b.decision==='repondre'?'🤖 '+esc(b.texte||''):'🙋 À toi de voir'+(b.resume?' : '+esc(b.resume):'')}</div></button>`};
+    return `<div class="hd"><div class="grow"><h1>Messages</h1><div class="mut">${nb?nb+' réponse'+(nb>1?'s':'')+' à valider':'Réponses du robot'}</div></div><button class="rb" data-act="msgsync" aria-label="Actualiser">${ic('sync',20)}</button></div>
+    ${nb?S.brs.map(carte).join(''):`<div class="box" style="text-align:center;padding:28px 16px"><div style="font-size:30px">👌</div><div class="b" style="margin-top:6px">Rien à valider</div><div class="sm mut">Les réponses préparées par le robot arriveront ici.</div></div>`}
+    <button class="btn ghost s" data-act="allconv" data-on="1" style="width:100%;margin-top:6px">${ic('msg',18)}Toutes les conversations</button>
+    <div class="box" style="padding:0;margin:12px 0 20px">${sw(auto,'robotauto')}<div class="grow"><div class="b">Réponses automatiques</div><div class="sm mut">${auto?'Le robot envoie seul les réponses simples':'Tu valides chaque réponse avant l’envoi'}</div></div><span class="sw"></span></button></div>`;
+  }
+  return `<div class="hd"><button class="rb" data-act="allconv" data-on="0" aria-label="Retour">${ic('left',22)}</button><div class="grow"><h1 style="font-size:22px">Conversations</h1><div class="mut">Instagram et Facebook</div></div><button class="rb" data-act="msgsync" aria-label="Actualiser">${ic('sync',20)}</button></div>
   ${convs.length?convs.map(ligne).join(''):`<div class="box sm mut">Aucun message pour l’instant. Chaque DM reçu sur Instagram ou sur la Page Facebook arrivera ici, avec une alerte Discord.</div>`}`;
 }
 
@@ -521,6 +538,10 @@ function sheetNav(r){
   const row=(k,l,h)=>`<a class="nav-row" target="_blank" rel="noopener" href="${h}">${brand(k,44)}<span class="grow b" style="font-size:18px">${l}</span>${ic('right',18)}</a>`;
   return `<div class="grab"></div><div class="sh-hd"><div><div class="name-l" style="font-size:26px;margin-top:4px">Ouvrir avec</div></div><button class="x" data-act="closesub" aria-label="Fermer">${ic('x',20)}</button></div>
    <div class="mut" style="margin:2px 0 14px">${esc(addrOf(r))}</div>
+   ${(()=>{const t=(S.traj||{})[r.id];
+     if(t==='busy')return `<div class="box" style="margin-bottom:12px;text-align:center" aria-live="polite">Calcul du trajet…</div>`;
+     if(t&&t.min!=null){const ret=t.min-t.minSansTrafic;return `<div class="box row" style="margin-bottom:12px;gap:12px" aria-live="polite">${ic('truck',26)}<div class="grow"><div class="b" style="font-size:22px">${t.min} min <span class="sm mut" style="font-weight:400">· ${String(t.km).replace('.',',')} km</span></div><div class="sm ${ret>=5?'':'mut'}" style="${ret>=5?'color:var(--warn)':''}">${ret>=5?'+'+ret+' min de bouchons':'Circulation fluide'} · depuis ${t.depart==='ici'?'ta position':'le box'}, à ${new Date(t.t).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})}</div></div><button class="rb" data-act="trajet" aria-label="Recalculer">${ic('sync',18)}</button></div>`}
+     return `${t&&t.err?`<div class="tip bad sm" style="margin-bottom:8px">${esc(t.err)}</div>`:''}<button class="btn ghost" data-act="trajet" style="width:100%;margin-bottom:12px">${ic('truck',18)}Temps de trajet en direct</button>`})()}
    <div class="box" style="padding:0;overflow:hidden">${row('plans','Plans','https://maps.apple.com/?daddr='+q+'&dirflg=d')}${row('waze','Waze','https://waze.com/ul?q='+q+'&navigate=yes')}${row('gmaps','Google Maps','https://www.google.com/maps/dir/?api=1&destination='+q)}</div>`;
 }
 function sheetWa(r){
@@ -578,6 +599,7 @@ const REAL={
   async readConv(c,v){ok(await sb.from('messages').update({lu:true}).eq('canal',c).eq('conversation',v).eq('lu',false))},
   async brouillons(){return ok(await sb.from('brouillons').select('id,canal,conversation,decision,categorie,texte,resume,erreur,cree_le').eq('statut','a_valider').order('cree_le',{ascending:false}))},
   async regs(){return ok(await sb.from('conv_reglages').select('canal,conversation,robot,categorie'))},
+  async trajet(body){const {data}=await sb.auth.getSession();const r=await fetch(SB_URL+'/functions/v1/trajet',{method:'POST',headers:{'Content-Type':'application/json',apikey:SB_KEY,Authorization:'Bearer '+(data.session&&data.session.access_token||'')},body:JSON.stringify(body)});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.erreur||'Calcul impossible');return j},
   async robot(body){const {data}=await sb.auth.getSession();const r=await fetch(SB_URL+'/functions/v1/messagerie',{method:'POST',headers:{'Content-Type':'application/json',apikey:SB_KEY,Authorization:'Bearer '+(data.session&&data.session.access_token||'')},body:JSON.stringify(body)});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.erreur||'Envoi impossible');return j}
 };
 function mockDb(){
@@ -612,6 +634,7 @@ function mockDb(){
    readConv:async()=>wait(),
    brouillons:()=>wait([{id:9,canal:'instagram',conversation:'111',decision:'repondre',categorie:'livraison',texte:'Oui, on livre à Sarcelles ! Le prix dépend de l’adresse : vous me la donnez ? Sinon le retrait au box de Soisy est gratuit ☺️',resume:'Demande le prix de livraison à Sarcelles.'}]),
    regs:()=>wait([{canal:'messenger',conversation:'222',robot:false,categorie:'existante'}]),
+   trajet:async b=>{await wait();return {min:b.orig?27:34,minSansTrafic:22,km:18.4,depart:b.orig?'ici':'box'}},
    robot:async b=>{await wait();return {ok:true}}};
 }
 const DB=MOCK?mockDb():REAL;
@@ -671,7 +694,7 @@ function render(){
   tabs.style.display='';
   app.innerHTML=S.tab==='agenda'?vAgenda():S.tab==='liste'?vListe():S.tab==='messages'?vMessages():S.tab==='stats'?vStats():vReglages();
   const T=[['agenda','cal','Agenda'],['liste','list','Réservations'],['messages','msg','Messages'],['stats','chart','Stats'],['reglages','gear','Réglages']];
-  const nl=(S.msgs||[]).filter(m=>!m.lu&&!m.de_moi).length;
+  const nl=(S.brs||[]).length;
   tabs.innerHTML=T.map(t=>`<button class="tab" data-act="tab" data-t="${t[0]}" ${S.tab===t[0]?'aria-current="page"':''} style="position:relative">${ic(t[1])}<span>${t[2]}</span>${t[0]==='messages'&&nl?`<b style="position:absolute;top:2px;right:calc(50% - 20px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#b3261e;color:#fff;font-size:11px;line-height:18px">${nl}</b>`:''}</button>`).join('');
   const old=document.querySelector('.sheet.main'),top=old?old.scrollTop:0;
   let h='';
@@ -691,10 +714,12 @@ const cleanItems=it=>{const o={};for(const k in it)if(it[k]>0)o[k]=it[k];return 
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-act]');if(!b)return;
   const a=b.dataset.act,g=b.dataset,r=S.sheet&&S.sheet!=='new'?byId(S.sheet)||null:null;
-  if(a==='tab'){S.tab=g.t;S.sheet=null;S.sub=null;S.conv=null;render();window.scrollTo(0,0);if(g.t==='messages')loadMsgs()}
+  if(a==='tab'){S.tab=g.t;S.sheet=null;S.sub=null;S.conv=null;S.allConv=false;render();window.scrollTo(0,0);if(g.t==='messages')loadMsgs()}
   else if(a==='conv'){openConv(g.c,g.v)}
   else if(a==='convback'){S.conv=null;render();window.scrollTo(0,0)}
   else if(a==='msgsync'){loadMsgs(true)}
+  else if(a==='trajet'){if(r)calcTrajet(r)}
+  else if(a==='allconv'){S.allConv=g.on==='1';render();window.scrollTo(0,0)}
   else if(a==='brsend'){const t=($('#brtxt')||{}).value||'';robotAct({action:'envoyer',id:+g.id,texte:t},'Message envoyé')}
   else if(a==='brskip'){robotAct({action:'ignorer',id:+g.id},'Proposition ignorée')}
   else if(a==='robotconv'){robotAct({action:'robot',canal:g.c,conversation:g.v,on:g.on==='1'},g.on==='1'?'Robot activé ici':'Robot coupé ici')}

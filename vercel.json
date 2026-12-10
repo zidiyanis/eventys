@@ -42,6 +42,15 @@
       ]
     },
     {
+      "source": "/gestion(.*)",
+      "headers": [
+        {
+          "key": "Permissions-Policy",
+          "value": "geolocation=(self), camera=(), microphone=(), interest-cohort=()"
+        }
+      ]
+    },
+    {
       "source": "/gestion/sw.js",
       "headers": [
         {

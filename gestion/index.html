@@ -197,6 +197,12 @@ body{margin:0}
 .inp,textarea.inp{font-size:16px}
 .inp.tall{height:210px;padding:12px;line-height:1.45}
 .btn:disabled{opacity:.6}
+/* Retour visuel au toucher : chaque bouton s'enfonce et fonce un peu */
+button,a,[data-act]{transition:transform .09s ease,filter .09s ease,background-color .12s ease;touch-action:manipulation}
+button:active:not(:disabled),a:active,[data-act]:active{transform:scale(.95);filter:brightness(.88)}
+.box[data-act]:active,.nav-row:active,button.box:active{transform:scale(.98);background-color:var(--card2);filter:none}
+.tab:active{transform:scale(.9);filter:none}
+@media (prefers-reduced-motion:reduce){button:active,a:active,[data-act]:active{transform:none}}
 img.thumb{object-fit:cover;background:var(--card2);display:block}
 div.thumb{background:var(--card2);font-size:16px;color:var(--muted)}
 .login{max-width:360px;margin:0 auto;min-height:92vh;display:flex;flex-direction:column;justify-content:center;gap:16px}
@@ -223,6 +229,6 @@ div.thumb{background:var(--card2);font-size:16px;color:var(--muted)}
 <script src="/gestion/supabase.js" defer></script>
 <script src="/gestion/catalogue.js" defer></script>
 <script src="/gestion/app.js" defer></script>
-<script>if('serviceWorker' in navigator&&!/^(localhost|127\.0\.0\.1)$/.test(location.hostname))navigator.serviceWorker.register('/gestion/sw.js',{scope:'/gestion'}).catch(function(){});</script>
+<script>document.addEventListener('touchstart',function(){},{passive:true});if('serviceWorker' in navigator&&!/^(localhost|127\.0\.0\.1)$/.test(location.hostname))navigator.serviceWorker.register('/gestion/sw.js',{scope:'/gestion'}).catch(function(){});</script>
 </body>
 </html>
