@@ -160,8 +160,6 @@ document.addEventListener('touchend',swEnd);document.addEventListener('touchcanc
 /* ---------- agenda ---------- */
 function vAgenda(){
   const sel=S.sel,f=S.res.filter(firm);
-  let reste=0;f.forEach(r=>reste+=Math.max(0,due(r)));
-  const toDo=S.res.filter(r=>r.statut==='demande'||r.statut==='devis').length;
   const mon=(()=>{const d=D(sel),k=(d.getDay()+6)%7;d.setDate(d.getDate()-k);return d})();
   let strip='';
   if(!S.month){
@@ -176,19 +174,20 @@ function vAgenda(){
       cells+=`<button class="dy${iso===TODAY?' today':''}" aria-pressed="${iso===sel}" data-act="day" data-iso="${iso}"><span class="n">${d}</span><span class="dots">${'<i></i>'.repeat(n)}</span></button>`}
     strip=`<div class="mhd"><button class="rb" data-act="mo" data-d="-1" aria-label="Mois précédent">${ic('left',18)}</button><b>${cap(first.toLocaleDateString('fr-FR',{month:'long',year:'numeric'}))}</b><button class="rb" data-act="mo" data-d="1" aria-label="Mois suivant">${ic('right',18)}</button></div><div class="cal">${['L','M','M','J','V','S','D'].map(h=>`<div class="h">${h}</div>`).join('')}${cells}</div>`;
   }
-  const runs=events(TODAY).filter(e=>isL(e.r)&&!['terminee','annulee'].includes(e.r.statut)).map(e=>({e,dep:departOf(e.r,e.h)})).sort((a,b)=>a.dep-b.dep);
-  const nx=runs.find(x=>x.dep>=tm(NOW));
-  const next=nx?`<button class="next" data-act="open" data-id="${nx.e.r.id}"><div><div class="l">Prochain départ</div><div class="t">${hm(nx.dep)}</div></div><div class="grow"><div class="b">${esc(nx.e.r.client)} · ${nx.e.t.toLowerCase()} ${nx.e.h}</div><div class="sm" style="opacity:.8">Dans ${dur(nx.dep-tm(NOW))}${nx.e.r.ville?' · '+esc(nx.e.r.ville):''}</div></div>${ic('right',18)}</button>`:'';
   const ev=events(sel);
   const dl=cap(fd(sel,{weekday:'long',day:'numeric'}))+(sel===TODAY?' · Aujourd’hui':'');
-  return `<div class="hd"><div class="grow"><h1>${cap(D(sel).toLocaleDateString('fr-FR',{month:'long'}))}</h1><div class="mut">${dl}</div></div>
-   <button class="rb" aria-pressed="${S.month}" data-act="monthtoggle" aria-label="Vue mois">${ic('cal',20)}</button><button class="rb pri" data-act="new" aria-label="Nouvelle demande">${ic('plus',24)}</button></div>
+  /* chiffre d'affaires du mois affiché (réservations confirmées) */
+  const mk=sel.slice(0,7),fm=f.filter(r=>r.date.slice(0,7)===mk);
+  let ca=0,enc=0;fm.forEach(r=>{ca+=total(r);enc+=paid(r)});
+  const mNom=D(sel).toLocaleDateString('fr-FR',{month:'long'});
+  const lien=`https://${location.host}/reserver`;
+  return `<div class="hd"><div class="grow"><h1>${cap(mNom)}</h1><div class="mut">${dl}</div></div>
+   <button class="rb" aria-pressed="${S.month}" data-act="monthtoggle" aria-label="Vue mois">${ic('cal',20)}</button><button class="rb pri" data-act="new" aria-label="Nouvelle réservation">${ic('plus',24)}</button></div>
+   <button class="ca" data-act="tab" data-t="stats"><div class="grow"><div class="l">CA de ${mNom}</div><div class="v">${eur(ca)}</div></div><div class="ca-r"><div><b>${fm.length}</b> location${fm.length>1?'s':''}</div><div>Encaissé <b>${eur(enc)}</b></div>${ca-enc>0?`<div class="c-warn">Reste <b>${eur(ca-enc)}</b></div>`:''}</div></button>
+   <div class="qa"><button data-act="today">${ic('cal',18)}Aujourd’hui</button><button data-act="new">${ic('plus',18)}Réservation</button><button data-act="copy" data-t="${esc(lien)}">${ic('link',18)}Lien client</button></div>
    ${strip}
-   <div class="chips"><button class="fchip" data-act="gofilter" data-f="encaisser"><b>${eur(reste)}</b> à encaisser</button><button class="fchip" data-act="gofilter" data-f="traiter"><b>${toDo}</b> à traiter</button></div>
-   ${next}
-   ${todoBlock()}
-   <div class="sec"><h2>${ev.length} passage${ev.length>1?'s':''}</h2></div>
-   ${ev.length?ev.map(evCard).join(''):`<div class="empty">Rien de prévu ce jour-là.<br><button class="lnk" data-act="new" style="margin-top:8px">Nouvelle demande</button></div>`}`;
+   <div class="sec"><h2>${ev.length?ev.length+' passage'+(ev.length>1?'s':''):'Planning'}</h2></div>
+   ${ev.length?ev.map(evCard).join(''):`<div class="empty">Rien de prévu ce jour-là.</div>`}`;
 }
 
 /* ---------- liste ---------- */
@@ -328,9 +327,10 @@ const CANAL_LIEN={instagram:'https://www.instagram.com/direct/inbox/',messenger:
 const quand=iso=>{const d=new Date(iso),j=localIso(d);return j===TODAY?pad(d.getHours())+':'+pad(d.getMinutes()):d.toLocaleDateString('fr-FR',{day:'numeric',month:'short'})};
 const nomConv=m=>m.nom||('Client '+(CANAL_N[m.canal]||m.canal)+' · '+String(m.conversation).slice(-4));
 const txtMsg=m=>m.texte||((m.pieces&&m.pieces.length)?'📎 Pièce jointe':'(message vide)');
+async function loadBrs(){try{const b=await DB.brouillons();const n=(S.brs||[]).length;S.brs=b;if(b.length!==n)render()}catch(x){}}
 async function loadMsgs(force){
   if(S.msgs&&!force){render()}
-  try{const [m,b,r]=await Promise.all([DB.msgs(),DB.brouillons(),DB.regs()]);S.msgs=m;S.brs=b;S.regs=r;if(!MOCK)lsSet('ev-msgs-v1',{m:m.slice(0,60),b:b,r:r});render()}catch(x){toast('Messages indisponibles')}
+  try{const [m,b,r]=await Promise.all([DB.msgs(),DB.brouillons(),DB.regs()]);S.msgs=m;S.brs=b;S.regs=r;if(!MOCK)lsSet('ev-msgs-v1',{b:b});render()}catch(x){toast('Messages indisponibles')}
 }
 const brDe=(c,v)=>(S.brs||[]).find(b=>b.canal===c&&b.conversation===v);
 const regDe=(c,v)=>(S.regs||[]).find(r=>r.canal===c&&r.conversation===v);
@@ -357,7 +357,7 @@ function vMessages(){
   if(!M)return `<div class="hd"><div class="grow"><h1>Messages</h1></div></div><div class="load">Chargement…</div>`;
   if(S.conv){
     const {c,v}=S.conv,fil=M.filter(m=>m.canal===c&&m.conversation===v).slice().reverse();
-    const bul=m=>`<div style="display:flex;justify-content:${m.de_moi?'flex-end':'flex-start'};margin:6px 0"><div style="max-width:80%;padding:9px 12px;border-radius:16px;${m.de_moi?'background:#6d1a2a;color:#fff;border-bottom-right-radius:4px':'background:#efe6da;border-bottom-left-radius:4px'}"><div style="white-space:pre-wrap;word-break:break-word">${esc(txtMsg(m))}</div><div style="font-size:11px;opacity:.65;margin-top:3px;text-align:right">${quand(m.envoye_le)}</div></div></div>`;
+    const bul=m=>`<div style="display:flex;justify-content:${m.de_moi?'flex-end':'flex-start'};margin:6px 0"><div style="max-width:80%;padding:9px 12px;border-radius:16px;${m.de_moi?'background:var(--accent);color:var(--accent-ink);border-bottom-right-radius:4px':'background:var(--card);border-bottom-left-radius:4px'}"><div style="white-space:pre-wrap;word-break:break-word">${esc(txtMsg(m))}</div><div style="font-size:11px;opacity:.65;margin-top:3px;text-align:right">${quand(m.envoye_le)}</div></div></div>`;
     return `<div class="hd"><button class="rb" data-act="convback" aria-label="Retour">${ic('left',22)}</button><div class="grow"><h1 style="font-size:22px">${esc(fil.length?nomConv(fil[0]):'Conversation')}</h1><div class="mut">${CANAL_N[c]||c}</div></div></div>
     <div style="padding:4px 2px 12px">${fil.map(bul).join('')}</div>
     ${(()=>{const b=brDe(c,v);if(!b)return '';
@@ -595,7 +595,7 @@ const REAL={
   async insPay(o){return ok(await sb.from('paiements').insert(o).select().single())},
   async delPay(id){ok(await sb.from('paiements').delete().eq('id',id))},
   async saveSet(d){ok(await sb.from('reglages').update({donnees:d}).eq('id',1).select('id').single())},
-  async msgs(){return ok(await sb.from('messages').select('id,canal,conversation,de_moi,texte,pieces,envoye_le,lu,nom').order('envoye_le',{ascending:false}).limit(200))},
+  async msgs(){return ok(await sb.from('messages').select('id,canal,conversation,de_moi,texte,pieces,envoye_le,lu,nom').order('envoye_le',{ascending:false}).limit(150))},
   async readConv(c,v){ok(await sb.from('messages').update({lu:true}).eq('canal',c).eq('conversation',v).eq('lu',false))},
   async brouillons(){return ok(await sb.from('brouillons').select('id,canal,conversation,decision,categorie,texte,resume,erreur,cree_le').eq('statut','a_valider').order('cree_le',{ascending:false}))},
   async regs(){return ok(await sb.from('conv_reglages').select('canal,conversation,robot,categorie'))},
@@ -658,9 +658,9 @@ function flushAll(){Object.keys(pend).forEach(flushRes);flushSet()}
 let lastLoad=0;
 const CACHE_K='ev-cache-v1';
 const cacheGet=()=>MOCK?null:lsGet(CACHE_K,null);
-const cacheSet=d=>{if(!MOCK)lsSet(CACHE_K,d)};
+const cacheSet=d=>{if(!MOCK){lsSet(CACHE_K,d);if(S.user&&S.user.email)lsSet('ev-user',{email:S.user.email,id:S.user.id})}};
 async function refresh(first){
-  try{const d=await DB.load();lastLoad=Date.now();if(!first&&dirty())return;apply(d);cacheSet(d);S.err='';if(!first)render();loadMsgs(true)}
+  try{const d=await DB.load();lastLoad=Date.now();if(!first&&dirty())return;apply(d);cacheSet(d);S.err='';if(!first)render();if(S.tab==='messages')loadMsgs(true);else loadBrs()}
   catch(e){console.error(e);if(first)S.err='Impossible de charger les données. Vérifie ta connexion, puis recharge la page.';else toast('Connexion impossible')}
 }
 function download(name,text,mime){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:mime}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000)}
@@ -730,7 +730,7 @@ document.addEventListener('click',e=>{
   else if(a==='todo'){if(Date.now()-swAt<400)return;openS(g.id);if(g.m){S.msgType=g.m;S.sub='wa';render()}}
   else if(a==='new'){if(!S.nf)S.nf=newNf();openS('new')}
   else if(a==='refresh'){flushAll();toast('Actualisation…');setTimeout(()=>refresh(),dirty()?900:0)}
-  else if(a==='logout'){flushAll();setTimeout(()=>DB.logout().finally(()=>{S.user=null;S.res=[];S.msgs=null;S.brs=null;S.sheet=null;S.err='';try{localStorage.removeItem(CACHE_K);localStorage.removeItem('ev-msgs-v1')}catch(e){}render()}),dirty()?900:0)}
+  else if(a==='logout'){flushAll();setTimeout(()=>DB.logout().finally(()=>{S.user=null;S.res=[];S.msgs=null;S.brs=null;S.sheet=null;S.err='';try{localStorage.removeItem(CACHE_K);localStorage.removeItem('ev-msgs-v1');localStorage.removeItem('ev-user')}catch(e){}render()}),dirty()?900:0)}
   else if(a==='csv'){exportCsv();toast('Fichier CSV prêt')}
   else if(a==='backup'){download('eventys-sauvegarde-'+TODAY+'.json',JSON.stringify({date:TODAY,reglages:S.set,reservations:S.res},null,1),'application/json');toast('Sauvegarde prête')}
   else if(a==='stab'){S.stab=g.v;render()}
@@ -740,6 +740,7 @@ document.addEventListener('click',e=>{
   else if(a==='close'){if(S.sub){S.sub=null;S.waEdit=null}else{S.sheet=null}S.arm=false;S.arm2=false;render()}
   else if(a==='closesub'){S.sub=null;S.waEdit=null;render()}
   else if(a==='day'){S.sel=g.iso;render()}
+  else if(a==='today'){S.sel=TODAY;const d=D(TODAY);S.mo={y:d.getFullYear(),m:d.getMonth()};render()}
   else if(a==='wk'){S.sel=addDays(S.sel,+g.d);render()}
   else if(a==='monthtoggle'){S.month=!S.month;const d=D(S.sel);S.mo={y:d.getFullYear(),m:d.getMonth()};render()}
   else if(a==='mo'){let m=S.mo.m+(+g.d),y=S.mo.y;if(m<0){m=11;y--}if(m>11){m=0;y++}S.mo={y,m};render()}
@@ -829,11 +830,14 @@ setInterval(()=>{if(!document.hidden&&idle()&&Date.now()-lastLoad>110000)refresh
     if(!window.supabase){S.ready=true;S.user=null;S.err='L’app n’a pas pu se charger en entier. Recharge la page.';render();return}
     sb=window.supabase.createClient(SB_URL,SB_KEY);
   }
+  const c=cacheGet();
+  if(c){/* affichage immédiat de la dernière copie, la session est vérifiée ensuite */
+    try{apply(c);S.user=lsGet('ev-user',{});const mc=lsGet('ev-msgs-v1',null);if(mc){S.brs=mc.b}}catch(e){console.error(e)}
+    S.ready=true;render();
+    let u=null;try{u=await DB.session()}catch(e){console.error(e)}
+    if(!u){S.user=null;render();return}
+    S.user=u;refresh();return}
   try{S.user=await DB.session()}catch(e){console.error(e)}
-  const c=S.user&&cacheGet();
-  if(c){/* affichage immédiat de la dernière copie, puis mise à jour */
-    try{apply(c);const mc=lsGet('ev-msgs-v1',null);if(mc){S.msgs=mc.m;S.brs=mc.b;S.regs=mc.r}}catch(e){console.error(e)}
-    S.ready=true;render();refresh();return}
   if(S.user)await refresh(true);
   S.ready=true;render();
 })();

@@ -1,6 +1,6 @@
 /* Eventys Gestion : cache des fichiers de l'app pour un démarrage instantané.
    Les données (Supabase) ne passent jamais par ce cache. */
-const V = 'gestion-v1';
+const V = 'gestion-v2';
 const FIXES = ['/gestion/supabase.js', '/gestion/icone-192.png', '/gestion/icone-180.png'];
 
 self.addEventListener('install', e => {
