@@ -280,7 +280,7 @@ function vClients(){
 
 /* ---------- messages WhatsApp ---------- */
 const TPL={
- devis:['Devis',"Bonjour {prenom}, voici ton devis Eventys pour le {date} :\n{lien}\n\nTotal : {total}. Pour bloquer la date, acompte de {pct} % : {acompte}.\nTu peux l'accepter directement sur la page. À très vite !"],
+ devis:['Devis',"Bonjour {prenom}, voici ton devis Eventys pour le {date} :\n{lien}\n\nTotal : {total}. Pour bloquer la date, acompte de {pct} % : {acompte}.{paiement}\n\nTu peux l'accepter directement sur la page. À très vite !"],
  relance:['Relance',"Bonjour {prenom}, je reviens vers toi pour ton devis du {date} ({total}). Je te garde le matériel dès que tu me confirmes avec l'acompte de {acompte}.{paiement}"],
  confirm:['Acompte reçu',"Merci {prenom}, j'ai bien reçu ton acompte. Ta réservation est confirmée pour le {date} à {heure}. Il restera {reste} à régler le jour J."],
  rappel:['Rappel J-1',"Bonjour {prenom}, petit rappel : {rdv} demain, {date}, à {heure}. Peux-tu me confirmer l'adresse et un contact sur place ?"],
@@ -308,6 +308,14 @@ function sendDevis(r){
   if(r.statut==='demande'){r.statut='devis';patch.statut='devis'}
   r.suivi=Object.assign({},r.suivi,{devis:TODAY});patch.suivi=r.suivi;
   saveRes(r,patch,true);toast('Devis '+d.num+' envoyé');setTimeout(render,80);
+}
+/* devis collé à la main (Instagram, Messenger…) : il faut l'enregistrer, sinon le lien ne s'ouvre pas chez le client */
+function copyDevis(r,t){
+  const b=isL(r)&&r.liv===0?'Fixe d’abord la livraison':!hasArt(r)?'Ajoute des articles':(r.deco||[]).length&&!r.decoPrix?'Fixe d’abord le prix de la déco':'';
+  if(b){toast(b);return}
+  let p;try{p=navigator.clipboard.writeText(t)}catch(x){p=Promise.reject(x)}
+  sendDevis(r);
+  p.then(()=>toast('Devis copié : colle-le dans la conversation'),()=>toast('Copie impossible : sélectionne le texte'));
 }
 function msgText(r,type){
   const L=isL(r),v={prenom:r.client.trim().split(' ')[0],date:fd(r.date),heure:r.heure,ville:r.ville||'',
@@ -460,6 +468,7 @@ function devisBlock(r){
   const lbl=!d?'Envoyer le devis':changed?'Renvoyer le devis mis à jour':'Renvoyer le devis';
   return `<div class="box stack">${st}${changed?'<div class="tip">Le prix a changé depuis l’envoi : renvoie le devis.</div>':''}${warn}
    <a class="btn${d&&!changed?' ghost':''}" target="_blank" rel="noopener" data-act="sendevis" href="https://wa.me/${num}?text=${encodeURIComponent(msgText(r,'devis'))}">${ic('msg',18)}${lbl} · ${eur(total(r))}</a>
+   <button class="btn ghost s" style="width:100%" data-act="copydevis">${ic('copy',18)}Copier pour Instagram</button>
    <div class="sm mut">Crée une page de devis à ton nom (n°, détail, acompte, bouton « J’accepte ») et ouvre WhatsApp avec le lien, prêt à envoyer.</div></div>`;
 }
 function sheetDetail(r){
@@ -771,6 +780,8 @@ document.addEventListener('click',e=>{
   else if(a==='wasend'){const t=S.msgType;r.suivi=Object.assign({},r.suivi,{[t]:TODAY});const patch={suivi:r.suivi};
     if(t==='devis'&&r.statut==='demande'){r.statut='devis';patch.statut='devis';toast('Marqué « Devis envoyé »')}
     saveRes(r,patch,true);setTimeout(render,80)}
+  else if(a==='copydevis'){copyDevis(r,msgText(r,'devis'))}
+  else if(a==='copywa'&&S.msgType==='devis'){copyDevis(r,S.waEdit!==null?S.waEdit:msgText(r,'devis'))}
   else if(a==='copywa'){copy(S.waEdit!==null?S.waEdit:msgText(r,S.msgType))}
 });
 function copy(t){try{navigator.clipboard.writeText(t).then(()=>toast('Copié'),()=>toast('Copie impossible : sélectionne le texte'))}catch(x){toast('Copie impossible : sélectionne le texte')}}
