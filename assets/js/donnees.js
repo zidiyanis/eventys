@@ -35,7 +35,7 @@ const EVENTYS = {
      fois de tarif et de formulaire. prix = euros par pièce. */
   materiel: [
     { id: "chaise", nom: "Chaise Napoléon blanche", prix: 3, unite: "la pièce",
-      texte: "Assise garnie, lavée avant chaque location. 2 € en hiver.", parPersonne: 1 },
+      texte: "Assise garnie, lavée avant chaque location.", parPersonne: 1 },
     { id: "ronde", nom: "Table ronde Ø120 cm", prix: 10, unite: "la table",
       texte: "8 à 10 personnes. Pliante, elle passe les portes.", parTable: 9 },
     { id: "rect", nom: "Table rectangulaire 70×180 cm", prix: 10, unite: "la table",

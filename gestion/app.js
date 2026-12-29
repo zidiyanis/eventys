@@ -17,7 +17,7 @@ function tick(){const d=new Date();TODAY=localIso(d);NOW=pad(d.getHours())+':'+p
 tick();
 const addDays=(iso,n)=>{const d=new Date(iso+'T12:00:00');d.setDate(d.getDate()+n);return localIso(d)};
 const nextSat=()=>{const d=new Date(TODAY+'T12:00:00');return addDays(TODAY,((6-d.getDay())+7)%7||7)};
-const DEFSET={acompte:30,hiver:false,min:100,livMin:60,livPub:false,charge:30,marge:10,livDef:80,camDef:75,paiement:'',msgs:{},cn:{}};
+const DEFSET={accueilAuto:true,acompte:30,hiver:false,min:100,livMin:60,livPub:false,charge:30,marge:10,livDef:80,camDef:75,paiement:'',msgs:{},cn:{}};
 const lsGet=(k,d)=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}};
 const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 const S={
@@ -327,17 +327,21 @@ const CANAL_LIEN={instagram:'https://www.instagram.com/direct/inbox/',messenger:
 const quand=iso=>{const d=new Date(iso),j=localIso(d);return j===TODAY?pad(d.getHours())+':'+pad(d.getMinutes()):d.toLocaleDateString('fr-FR',{day:'numeric',month:'short'})};
 const nomConv=m=>m.nom||('Client '+(CANAL_N[m.canal]||m.canal)+' · '+String(m.conversation).slice(-4));
 const txtMsg=m=>m.texte||((m.pieces&&m.pieces.length)?'📎 Pièce jointe':'(message vide)');
-async function loadBrs(){try{const b=await DB.brouillons();const n=(S.brs||[]).length;S.brs=b;if(b.length!==n)render()}catch(x){}}
+const nbARep=()=>convsDe(S.apercu).filter(x=>x.aRep).length;
+async function loadBrs(){try{const n=nbARep();const [b,m]=await Promise.all([DB.accueils(),DB.apercu()]);S.brs=b;S.apercu=m;if(nbARep()!==n)render()}catch(x){}}
 async function loadMsgs(force){
   if(S.msgs&&!force){render()}
-  try{const [m,b,r]=await Promise.all([DB.msgs(),DB.brouillons(),DB.regs()]);S.msgs=m;S.brs=b;S.regs=r;if(!MOCK)lsSet('ev-msgs-v1',{b:b});render()}catch(x){toast('Messages indisponibles')}
+  try{const [m,b]=await Promise.all([DB.msgs(),DB.accueils()]);S.msgs=m;S.brs=b;S.apercu=m;render()}catch(x){toast('Messages indisponibles')}
 }
-const brDe=(c,v)=>(S.brs||[]).find(b=>b.canal===c&&b.conversation===v);
-const regDe=(c,v)=>(S.regs||[]).find(r=>r.canal===c&&r.conversation===v);
-async function robotAct(body,okMsg){
-  if(S.busyBot)return;S.busyBot=true;render();
-  try{await DB.robot(body);toast(okMsg);if(body.action==='envoyer'||body.action==='ignorer')S.conv=null;await loadMsgs(true)}catch(x){toast(x.message||'Échec')}
-  S.busyBot=false;render();
+/* Le message d'accueil automatique ne compte pas comme une réponse de ta part. */
+const estAccueil=m=>m.de_moi&&(S.brs||[]).some(b=>b.mid_envoye===m.mid);
+/* Conversations, la plus récente en premier ; aRep = le client attend une réponse. */
+function convsDe(M){
+  const convs=[],vu={},limite=Date.now()-14*864e5;
+  (M||[]).forEach(m=>{const k=m.canal+'|'+m.conversation;let x=vu[k];if(!x){x=vu[k]={m,nl:0,d:null};convs.push(x)}
+    if(!m.lu&&!m.de_moi)x.nl++;if(!x.d&&!estAccueil(m))x.d=m});
+  convs.forEach(x=>{x.aRep=!!(x.d&&!x.d.de_moi&&x.nl&&new Date(x.d.envoye_le).getTime()>limite)});
+  return convs;
 }
 const position=()=>new Promise(ok=>{if(!navigator.geolocation)return ok(null);navigator.geolocation.getCurrentPosition(p=>ok({lat:p.coords.latitude,lng:p.coords.longitude}),()=>ok(null),{timeout:6000,maximumAge:120000})});
 async function calcTrajet(r){
@@ -357,42 +361,23 @@ function vMessages(){
   if(!M)return `<div class="hd"><div class="grow"><h1>Messages</h1></div></div><div class="load">Chargement…</div>`;
   if(S.conv){
     const {c,v}=S.conv,fil=M.filter(m=>m.canal===c&&m.conversation===v).slice().reverse();
-    const bul=m=>`<div style="display:flex;justify-content:${m.de_moi?'flex-end':'flex-start'};margin:6px 0"><div style="max-width:80%;padding:9px 12px;border-radius:16px;${m.de_moi?'background:var(--accent);color:var(--accent-ink);border-bottom-right-radius:4px':'background:var(--card);border-bottom-left-radius:4px'}"><div style="white-space:pre-wrap;word-break:break-word">${esc(txtMsg(m))}</div><div style="font-size:11px;opacity:.65;margin-top:3px;text-align:right">${quand(m.envoye_le)}</div></div></div>`;
+    const bul=m=>`<div style="display:flex;justify-content:${m.de_moi?'flex-end':'flex-start'};margin:6px 0"><div style="max-width:80%;padding:9px 12px;border-radius:16px;${m.de_moi?'background:var(--accent);color:var(--accent-ink);border-bottom-right-radius:4px':'background:var(--card);border-bottom-left-radius:4px'}"><div style="white-space:pre-wrap;word-break:break-word">${esc(txtMsg(m))}</div><div style="font-size:11px;opacity:.65;margin-top:3px;text-align:right">${estAccueil(m)?'Accueil automatique · ':''}${quand(m.envoye_le)}</div></div></div>`;
     return `<div class="hd"><button class="rb" data-act="convback" aria-label="Retour">${ic('left',22)}</button><div class="grow"><h1 style="font-size:22px">${esc(fil.length?nomConv(fil[0]):'Conversation')}</h1><div class="mut">${CANAL_N[c]||c}</div></div></div>
     <div style="padding:4px 2px 12px">${fil.map(bul).join('')}</div>
-    ${(()=>{const b=brDe(c,v);if(!b)return '';
-      return `<div class="box" style="margin-bottom:12px;border:2px solid var(--accent)">
-        <div class="b" style="margin-bottom:4px">${b.decision==='repondre'?'🤖 Réponse proposée par le robot':'🙋 À toi de voir'}</div>
-        ${b.resume?`<div class="sm mut" style="margin-bottom:8px">${esc(b.resume)}</div>`:''}
-        <textarea id="brtxt" rows="4" style="width:100%;box-sizing:border-box;border:1px solid var(--line);border-radius:12px;padding:10px;font:inherit;resize:vertical">${esc(b.texte||'')}</textarea>
-        ${b.erreur?`<div class="tip bad sm" style="margin-top:8px">${esc(b.erreur)}</div>`:''}
-        <div class="row" style="gap:8px;margin-top:10px"><button class="btn" data-act="brsend" data-id="${b.id}" ${S.busyBot?'disabled':''} style="flex:2">${ic('check',18)}Envoyer</button><button class="btn ghost" data-act="brskip" data-id="${b.id}" ${S.busyBot?'disabled':''} style="flex:1">Ignorer</button></div>
-      </div>`})()}
-    <a class="btn ghost" target="_blank" rel="noopener" href="${CANAL_LIEN[c]||'#'}">${ic('msg',18)}Ouvrir dans ${CANAL_N[c]||c}</a>
-    ${(()=>{const r=regDe(c,v),on=r?r.robot:true;return `<div class="box" style="margin:12px 0 20px;padding:0">${sw(on,'robotconv',`data-c="${esc(c)}" data-v="${esc(v)}" data-on="${on?0:1}"`)}<div class="grow"><div class="b">Robot dans cette conversation</div><div class="sm mut">${on?'Il prépare les réponses ici':'Coupé : il ne répond jamais ici'}</div></div><span class="sw"></span></button></div>`})()}`;
+    <a class="btn ghost" target="_blank" rel="noopener" href="${CANAL_LIEN[c]||'#'}">${ic('msg',18)}Répondre dans ${CANAL_N[c]||c}</a>`;
   }
-  const convs=[],vu={};
-  M.forEach(m=>{const k=m.canal+'|'+m.conversation;if(!vu[k]){vu[k]={m,nl:0};convs.push(vu[k])}if(!m.lu&&!m.de_moi)vu[k].nl++});
+  const convs=convsDe(M);
   const ligne=x=>`<button class="box row" data-act="conv" data-c="${esc(x.m.canal)}" data-v="${esc(x.m.conversation)}" style="width:100%;text-align:left;margin-bottom:8px;cursor:pointer">
     ${brand(x.m.canal==='messenger'?'facebook':x.m.canal,40)}
     <div class="grow" style="min-width:0"><div class="row" style="gap:6px"><span class="grow ${x.nl?'b':''}" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(nomConv(x.m))}</span><span class="sm mut">${quand(x.m.envoye_le)}</span></div>
-    <div class="sm ${x.nl?'b':'mut'}" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${x.m.de_moi?'Toi : ':''}${esc(txtMsg(x.m))}</div></div>
-    ${brDe(x.m.canal,x.m.conversation)?'<span title="Réponse à valider" style="font-size:18px">🤖</span>':''}${x.nl?`<b style="min-width:20px;height:20px;border-radius:10px;background:#b3261e;color:#fff;font-size:12px;line-height:20px;text-align:center">${x.nl}</b>`:''}</button>`;
-  const nb=(S.brs||[]).length,auto=!!(S.set&&S.set.robotAuto);
-  if(!S.allConv){
-    const dernier=b=>M.find(m=>m.canal===b.canal&&m.conversation===b.conversation&&!m.de_moi)||M.find(m=>m.canal===b.canal&&m.conversation===b.conversation);
-    const carte=b=>{const m=dernier(b),nom=m?nomConv(m):nomConv(b);
-      return `<button class="box" data-act="conv" data-c="${esc(b.canal)}" data-v="${esc(b.conversation)}" style="display:block;width:100%;text-align:left;margin-bottom:10px;cursor:pointer;border:1.5px solid var(--line)">
-      <div class="row" style="gap:10px">${brand(b.canal==='messenger'?'facebook':b.canal,34)}<div class="grow" style="min-width:0"><div class="b" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(nom)}</div><div class="sm mut">${CANAL_N[b.canal]||b.canal} · ${quand(m?m.envoye_le:b.cree_le)}</div></div>${ic('right',18)}</div>
-      ${m&&!m.de_moi?`<div class="sm" style="margin-top:10px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical">« ${esc(txtMsg(m))} »</div>`:''}
-      <div class="sm" style="margin-top:8px;padding:8px 10px;border-radius:10px;background:var(--card2);overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical">${b.decision==='repondre'?'🤖 '+esc(b.texte||''):'🙋 À toi de voir'+(b.resume?' : '+esc(b.resume):'')}</div></button>`};
-    return `<div class="hd"><div class="grow"><h1>Messages</h1><div class="mut">${nb?nb+' réponse'+(nb>1?'s':'')+' à valider':'Réponses du robot'}</div></div><button class="rb" data-act="msgsync" aria-label="Actualiser">${ic('sync',20)}</button></div>
-    ${nb?S.brs.map(carte).join(''):`<div class="box" style="text-align:center;padding:28px 16px"><div style="font-size:30px">👌</div><div class="b" style="margin-top:6px">Rien à valider</div><div class="sm mut">Les réponses préparées par le robot arriveront ici.</div></div>`}
-    <button class="btn ghost s" data-act="allconv" data-on="1" style="width:100%;margin-top:6px">${ic('msg',18)}Toutes les conversations</button>
-    <div class="box" style="padding:0;margin:12px 0 20px">${sw(auto,'robotauto')}<div class="grow"><div class="b">Réponses automatiques</div><div class="sm mut">${auto?'Le robot envoie seul les réponses simples':'Tu valides chaque réponse avant l’envoi'}</div></div><span class="sw"></span></button></div>`;
-  }
-  return `<div class="hd"><button class="rb" data-act="allconv" data-on="0" aria-label="Retour">${ic('left',22)}</button><div class="grow"><h1 style="font-size:22px">Conversations</h1><div class="mut">Instagram et Facebook</div></div><button class="rb" data-act="msgsync" aria-label="Actualiser">${ic('sync',20)}</button></div>
-  ${convs.length?convs.map(ligne).join(''):`<div class="box sm mut">Aucun message pour l’instant. Chaque DM reçu sur Instagram ou sur la Page Facebook arrivera ici, avec une alerte Discord.</div>`}`;
+    <div class="sm ${x.nl?'b':'mut'}" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${estAccueil(x.m)?'Accueil envoyé : ':x.m.de_moi?'Toi : ':''}${esc(txtMsg(x.m))}</div></div>
+    ${x.nl?`<b style="min-width:20px;height:20px;border-radius:10px;background:#b3261e;color:#fff;font-size:12px;line-height:20px;text-align:center">${x.nl}</b>`:''}</button>`;
+  const rep=convs.filter(x=>x.aRep),autres=convs.filter(x=>!x.aRep),auto=!S.set||S.set.accueilAuto!==false;
+  return `<div class="hd"><div class="grow"><h1>Messages</h1><div class="mut">${rep.length?rep.length+' à répondre':'Instagram et Facebook'}</div></div><button class="rb" data-act="msgsync" aria-label="Actualiser">${ic('sync',20)}</button></div>
+  <div class="box" style="padding:0;margin:0 0 16px">${sw(auto,'accueilauto')}<div class="grow"><div class="b">Lien de réservation automatique</div><div class="sm mut">${auto?'Chaque nouveau client reçoit un message d’accueil avec le lien, une seule fois':'Coupé : aucun message automatique ne part'}</div></div><span class="sw"></span></button></div>
+  ${rep.length?`<div class="b" style="margin:0 2px 8px">À répondre</div>${rep.map(ligne).join('')}`:''}
+  ${autres.length?`<div class="b" style="margin:${rep.length?16:0}px 2px 8px">${rep.length?'Autres conversations':'Conversations'}</div>${autres.map(ligne).join('')}`:''}
+  ${convs.length?'':`<div class="box sm mut">Aucun message pour l’instant. Chaque DM reçu sur Instagram ou sur la Page Facebook arrivera ici, avec une alerte Discord.</div>`}`;
 }
 
 function vReglages(){
@@ -595,12 +580,11 @@ const REAL={
   async insPay(o){return ok(await sb.from('paiements').insert(o).select().single())},
   async delPay(id){ok(await sb.from('paiements').delete().eq('id',id))},
   async saveSet(d){ok(await sb.from('reglages').update({donnees:d}).eq('id',1).select('id').single())},
-  async msgs(){return ok(await sb.from('messages').select('id,canal,conversation,de_moi,texte,pieces,envoye_le,lu,nom').order('envoye_le',{ascending:false}).limit(150))},
+  async msgs(){return ok(await sb.from('messages').select('id,canal,conversation,de_moi,texte,pieces,envoye_le,lu,nom,mid').order('envoye_le',{ascending:false}).limit(150))},
   async readConv(c,v){ok(await sb.from('messages').update({lu:true}).eq('canal',c).eq('conversation',v).eq('lu',false))},
-  async brouillons(){return ok(await sb.from('brouillons').select('id,canal,conversation,decision,categorie,texte,resume,erreur,cree_le').eq('statut','a_valider').order('cree_le',{ascending:false}))},
-  async regs(){return ok(await sb.from('conv_reglages').select('canal,conversation,robot,categorie'))},
+  async accueils(){return ok(await sb.from('brouillons').select('mid_envoye').eq('categorie','accueil').not('mid_envoye','is',null).order('id',{ascending:false}).limit(200))},
+  async apercu(){return ok(await sb.from('messages').select('canal,conversation,de_moi,envoye_le,lu,mid').order('envoye_le',{ascending:false}).limit(150))},
   async trajet(body){const {data}=await sb.auth.getSession();const r=await fetch(SB_URL+'/functions/v1/trajet',{method:'POST',headers:{'Content-Type':'application/json',apikey:SB_KEY,Authorization:'Bearer '+(data.session&&data.session.access_token||'')},body:JSON.stringify(body)});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.erreur||'Calcul impossible');return j},
-  async robot(body){const {data}=await sb.auth.getSession();const r=await fetch(SB_URL+'/functions/v1/messagerie',{method:'POST',headers:{'Content-Type':'application/json',apikey:SB_KEY,Authorization:'Bearer '+(data.session&&data.session.access_token||'')},body:JSON.stringify(body)});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.erreur||'Envoi impossible');return j}
 };
 function mockDb(){
   let n=1;const id=()=>'m'+(n++),d=k=>addDays(TODAY,k),cp=v=>v===undefined?v:JSON.parse(JSON.stringify(v));
@@ -627,15 +611,17 @@ function mockDb(){
    delPay:async i=>{const k=P.findIndex(p=>p.id===i);if(k>=0)P.splice(k,1);return wait()},
    saveSet:async v=>{set=cp(v);return wait()},
    msgs:()=>{const t=k=>new Date(Date.now()-k*60000).toISOString();return wait([
-    {id:4,canal:'instagram',conversation:'111',de_moi:false,texte:'Super merci, et pour la livraison à Sarcelles ?',envoye_le:t(5),lu:false},
-    {id:3,canal:'instagram',conversation:'111',de_moi:true,texte:'Bonjour ! 3 € la chaise, 10 € la table ☺️',envoye_le:t(30),lu:true},
-    {id:2,canal:'instagram',conversation:'111',de_moi:false,texte:'Bonjour, vous louez des chaises pour un mariage ?',envoye_le:t(40),lu:true},
-    {id:1,canal:'messenger',conversation:'222',de_moi:false,texte:'Dispo le 20 juin ?',envoye_le:t(1500),lu:true}])},
+    {id:6,canal:'instagram',conversation:'333',de_moi:true,texte:'Bonjour et merci pour votre message ! Choisissez votre date et votre matériel ici : https://eventysparis.fr/reserver',envoye_le:t(2),lu:true,mid:'acc1'},
+    {id:5,canal:'instagram',conversation:'333',de_moi:false,texte:'Bonjour, vous avez des tables ?',envoye_le:t(3),lu:false,mid:'c5'},
+    {id:4,canal:'instagram',conversation:'111',de_moi:false,texte:'Super merci, et pour la livraison à Sarcelles ?',envoye_le:t(5),lu:false,mid:'c4'},
+    {id:3,canal:'instagram',conversation:'111',de_moi:true,texte:'Bonjour ! 3 € la chaise, 10 € la table ☺️',envoye_le:t(30),lu:true,mid:'m3'},
+    {id:2,canal:'instagram',conversation:'111',de_moi:false,texte:'Bonjour, vous louez des chaises pour un mariage ?',envoye_le:t(40),lu:true,mid:'c2'},
+    {id:1,canal:'messenger',conversation:'222',de_moi:false,texte:'Dispo le 20 juin ?',envoye_le:t(1500),lu:true,mid:'c1'}])},
    readConv:async()=>wait(),
-   brouillons:()=>wait([{id:9,canal:'instagram',conversation:'111',decision:'repondre',categorie:'livraison',texte:'Oui, on livre à Sarcelles ! Le prix dépend de l’adresse : vous me la donnez ? Sinon le retrait au box de Soisy est gratuit ☺️',resume:'Demande le prix de livraison à Sarcelles.'}]),
-   regs:()=>wait([{canal:'messenger',conversation:'222',robot:false,categorie:'existante'}]),
+   accueils:()=>wait([{mid_envoye:'acc1'}]),
+   apercu(){return this.msgs()},
    trajet:async b=>{await wait();return {min:b.orig?27:34,minSansTrafic:22,km:18.4,depart:b.orig?'ici':'box'}},
-   robot:async b=>{await wait();return {ok:true}}};
+};
 }
 const DB=MOCK?mockDb():REAL;
 
@@ -694,7 +680,7 @@ function render(){
   tabs.style.display='';
   app.innerHTML=S.tab==='agenda'?vAgenda():S.tab==='liste'?vListe():S.tab==='messages'?vMessages():S.tab==='stats'?vStats():vReglages();
   const T=[['agenda','cal','Agenda'],['liste','list','Réservations'],['messages','msg','Messages'],['stats','chart','Stats'],['reglages','gear','Réglages']];
-  const nl=(S.brs||[]).length;
+  const nl=nbARep();
   tabs.innerHTML=T.map(t=>`<button class="tab" data-act="tab" data-t="${t[0]}" ${S.tab===t[0]?'aria-current="page"':''} style="position:relative">${ic(t[1])}<span>${t[2]}</span>${t[0]==='messages'&&nl?`<b style="position:absolute;top:2px;right:calc(50% - 20px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#b3261e;color:#fff;font-size:11px;line-height:18px">${nl}</b>`:''}</button>`).join('');
   const old=document.querySelector('.sheet.main'),top=old?old.scrollTop:0;
   let h='';
@@ -714,23 +700,19 @@ const cleanItems=it=>{const o={};for(const k in it)if(it[k]>0)o[k]=it[k];return 
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-act]');if(!b)return;
   const a=b.dataset.act,g=b.dataset,r=S.sheet&&S.sheet!=='new'?byId(S.sheet)||null:null;
-  if(a==='tab'){S.tab=g.t;S.sheet=null;S.sub=null;S.conv=null;S.allConv=false;render();window.scrollTo(0,0);if(g.t==='messages')loadMsgs()}
+  if(a==='tab'){S.tab=g.t;S.sheet=null;S.sub=null;S.conv=null;render();window.scrollTo(0,0);if(g.t==='messages')loadMsgs()}
   else if(a==='conv'){openConv(g.c,g.v)}
   else if(a==='convback'){S.conv=null;render();window.scrollTo(0,0)}
   else if(a==='msgsync'){loadMsgs(true)}
   else if(a==='trajet'){if(r)calcTrajet(r)}
-  else if(a==='allconv'){S.allConv=g.on==='1';render();window.scrollTo(0,0)}
-  else if(a==='brsend'){const t=($('#brtxt')||{}).value||'';robotAct({action:'envoyer',id:+g.id,texte:t},'Message envoyé')}
-  else if(a==='brskip'){robotAct({action:'ignorer',id:+g.id},'Proposition ignorée')}
-  else if(a==='robotconv'){robotAct({action:'robot',canal:g.c,conversation:g.v,on:g.on==='1'},g.on==='1'?'Robot activé ici':'Robot coupé ici')}
-  else if(a==='robotauto'){if(!S.set.robotAuto&&!confirm('Le robot enverra seul les réponses simples (prix, livraison, articles). Les devis, acomptes et cas délicats restent pour toi. Activer ?'))return;S.set.robotAuto=!S.set.robotAuto;saveSet(true);render()}
+  else if(a==='accueilauto'){S.set.accueilAuto=S.set.accueilAuto===false;saveSet(true);render()}
   else if(a==='open'){S.msgType='devis';openS(g.id)}
   else if(a==='tddone'){todoDone(g.id,g.k,g.t)}
   else if(a==='tdundo'){todoUndo()}
   else if(a==='todo'){if(Date.now()-swAt<400)return;openS(g.id);if(g.m){S.msgType=g.m;S.sub='wa';render()}}
   else if(a==='new'){if(!S.nf)S.nf=newNf();openS('new')}
   else if(a==='refresh'){flushAll();toast('Actualisation…');setTimeout(()=>refresh(),dirty()?900:0)}
-  else if(a==='logout'){flushAll();setTimeout(()=>DB.logout().finally(()=>{S.user=null;S.res=[];S.msgs=null;S.brs=null;S.sheet=null;S.err='';try{localStorage.removeItem(CACHE_K);localStorage.removeItem('ev-msgs-v1');localStorage.removeItem('ev-user')}catch(e){}render()}),dirty()?900:0)}
+  else if(a==='logout'){flushAll();setTimeout(()=>DB.logout().finally(()=>{S.user=null;S.res=[];S.msgs=null;S.brs=null;S.apercu=null;S.sheet=null;S.err='';try{localStorage.removeItem(CACHE_K);localStorage.removeItem('ev-msgs-v1');localStorage.removeItem('ev-user')}catch(e){}render()}),dirty()?900:0)}
   else if(a==='csv'){exportCsv();toast('Fichier CSV prêt')}
   else if(a==='backup'){download('eventys-sauvegarde-'+TODAY+'.json',JSON.stringify({date:TODAY,reglages:S.set,reservations:S.res},null,1),'application/json');toast('Sauvegarde prête')}
   else if(a==='stab'){S.stab=g.v;render()}
@@ -832,7 +814,7 @@ setInterval(()=>{if(!document.hidden&&idle()&&Date.now()-lastLoad>110000)refresh
   }
   const c=cacheGet();
   if(c){/* affichage immédiat de la dernière copie, la session est vérifiée ensuite */
-    try{apply(c);S.user=lsGet('ev-user',{});const mc=lsGet('ev-msgs-v1',null);if(mc){S.brs=mc.b}}catch(e){console.error(e)}
+    try{apply(c);S.user=lsGet('ev-user',{});}catch(e){console.error(e)}
     S.ready=true;render();
     let u=null;try{u=await DB.session()}catch(e){console.error(e)}
     if(!u){S.user=null;render();return}
