@@ -90,6 +90,7 @@ input[type=range]:active::-webkit-slider-thumb{background:var(--goldl)}
 .inp{width:100%;font:inherit;font-size:16px;padding:13px 14px;border:1.5px solid var(--li);border-radius:14px;background:#fff;color:var(--ink);min-height:52px}
 .inp:focus{outline:none;border-color:var(--bx);box-shadow:0 0 0 3px rgba(111,47,47,.12)}
 .inp.bad{border-color:var(--rg);background:#FFF8F6}
+.conf{font-size:13px;margin:12px 0 0;opacity:.75}.conf a{color:var(--bx);text-decoration:underline;display:inline-block;padding:6px 0}
 .hint{font-size:13.5px;color:var(--bx);margin-top:6px;font-weight:500}
 .row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:10px}
 .mode{display:grid;gap:10px}
@@ -400,6 +401,7 @@ function s3(){
  <label class="f" for="tel">Téléphone WhatsApp</label><input class="inp" id="tel" type="tel" inputmode="tel" autocomplete="tel" placeholder="06 00 00 00 00" value="${esc(S.tel)}">
  <span class="f">Comment tu nous as connus ? <small>(facultatif)</small></span><div class="pills">${SRC.map(x=>`<button data-src="${x}" class="${S.src===x?'on':''}" aria-pressed="${S.src===x}">${x}</button>`).join('')}</div>
  <label class="f" for="note">Une précision ? <small>(facultatif)</small></label><textarea class="inp" id="note" rows="3" placeholder="Horaires, couleurs, matériel en plus…">${esc(S.note)}</textarea>
+ <p class="conf">Tes infos servent uniquement à préparer ton devis. <a href="/confidentialite" target="_blank" rel="noopener">Confidentialité</a></p>
  ${devis()}
  <div class="err" id="err" role="alert"></div>`;
 }
