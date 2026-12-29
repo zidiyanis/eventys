@@ -572,7 +572,17 @@ $('#next').onclick=()=>{grab();if($('#err'))$('#err').textContent='';
  if(S.step===3){const m=[];if(S.nom.trim().length<2)m.push('nom');if(!/^(\+33|0033|0)[1-9](\d{8})$/.test(S.tel.replace(/[\s.\-]/g,'')))m.push('tel');
   if(m.length)return bad(m,m.includes('tel')&&!m.includes('nom')?'Ce numéro ne semble pas valide.':'Indique ton nom et un numéro valide.')}
  if(S.step===3){send();return}
- S.step++;sheetOpen=false;render();scrollTo(0,0)};
+ S.step++;compte(S.step===1?'debut':S.step===3?'coord':'');sheetOpen=false;render();scrollTo(0,0)};
+/* Compteur de visites anonyme : +1 par jour, étape et provenance. Ni cookie, ni identifiant.
+   Pas compté : rechargement de page, essais hors du site, navigateur où l'app de gestion est connectée. */
+const PROV=(()=>{const x=document.referrer+' '+navigator.userAgent;return /instagram/i.test(x)?'instagram':/tiktok|musical_ly|bytedance/i.test(x)?'tiktok':/whatsapp|wa\.me/i.test(x)?'whatsapp':/facebook|FBAN|FBAV|messenger/i.test(x)?'facebook':/google\./i.test(document.referrer)?'google':/eventysparis\.fr/.test(document.referrer)?'site':'direct'})();
+const comptes={};
+function compte(e){
+ try{if(!e||comptes[e]||!/(^|\.)eventysparis\.fr$/.test(location.hostname)||localStorage.getItem('ev-user'))return;
+  if(e==='vue'){const n=performance.getEntriesByType('navigation')[0];if(n&&n.type!=='navigate')return}
+  comptes[e]=1;rpc('visite',{p_etape:e,p_source:PROV}).catch(()=>{})}catch(x){}
+}
+compte('vue');
 let busy=false;
 async function send(){if(busy)return;busy=true;const nb=$('#next');nb.disabled=true;$('#nextTxt').textContent='Envoi en cours…';
  const items={};ORDER.forEach(k=>{if(S.Q[k])items[k]=S.Q[k]});
