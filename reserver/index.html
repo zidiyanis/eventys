@@ -88,6 +88,7 @@ input[type=range]:active::-webkit-slider-thumb{background:var(--goldl)}
 .f{display:block;font-size:14.5px;font-weight:600;color:var(--ink);margin:16px 0 7px}
 .f small{font-weight:400;color:var(--mu)}
 .inp{width:100%;font:inherit;font-size:16px;padding:13px 14px;border:1.5px solid var(--li);border-radius:14px;background:#fff;color:var(--ink);min-height:52px}
+select.inp{appearance:none;-webkit-appearance:none;cursor:pointer;padding-right:42px;text-overflow:ellipsis;background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236F2F2F' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 14px center/18px}
 .inp:focus{outline:none;border-color:var(--bx);box-shadow:0 0 0 3px rgba(111,47,47,.12)}
 .inp.bad{border-color:var(--rg);background:#FFF8F6}
 .conf{font-size:13px;margin:12px 0 0;opacity:.75}.conf a{color:var(--bx);text-decoration:underline;display:inline-block;padding:6px 0}
@@ -258,10 +259,14 @@ const ICON={
  'Autre':{f:'M10.5 4.5l1.75 5 5 1.75-5 1.75-1.75 5-1.75-5-5-1.75 5-1.75z',s:'M10.5 4.5l1.75 5 5 1.75-5 1.75-1.75 5-1.75-5-5-1.75 5-1.75zM18.6 15.6v4.2M16.5 17.7h4.2'}};
 const SRC=['Instagram','TikTok','Bouche à oreille','Google','Déjà client'];
 const CR=['Le matin','L’après-midi','En soirée','La veille'];
+/* Horaires de livraison, en minutes depuis minuit.
+   Nuit : dès 22h, +50 € par passage (livraison et récupération).
+   cdi : réglage « Mode CDI » de l'app. Du lundi au vendredi, départ à 14h au plus tôt, donc livraison à 14h30 ou plus selon le trajet. */
+const NUIT={des:22*60,prix:50},HOR={cdi:false,depart:14*60,min:14*60+30,marge:10};
 
 /* ---------- État (gardé si le client quitte la page) ---------- */
 const KEY='eventys_resa_v2';
-const BASE={step:0,occ:'',inv:40,table:'ronde',sale:false,Q:{},touched:false,date:'',creneau:'',mode:'retrait',geo:null,rue:'',cp:'',ville:'',nom:'',tel:'',src:'',note:''};
+const BASE={step:0,occ:'',inv:40,table:'ronde',sale:false,Q:{},touched:false,date:'',creneau:'',hliv:'',hrec:'',trajet:null,mode:'retrait',geo:null,rue:'',cp:'',ville:'',nom:'',tel:'',src:'',note:''};
 let S=Object.assign({},BASE);try{Object.assign(S,JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){}
 if(S.step>3)S.step=0;
 let sheetOpen=false;
@@ -275,17 +280,49 @@ const total=()=>ORDER.reduce((a,k)=>a+(S.Q[k]||0)*pv(k),0);
 const LIV={box:[2.293757,48.981808],route:1.3,trajets:4,eurKm:1,min:60};
 const km=()=>{if(!S.geo)return null;const [a,b]=LIV.box,[c,d]=S.geo,R=6371,r=x=>x*Math.PI/180,h=Math.sin(r(d-b)/2)**2+Math.cos(r(b))*Math.cos(r(d))*Math.sin(r(c-a)/2)**2;return 2*R*Math.asin(Math.sqrt(h))*LIV.route};
 const liv=()=>{const k=km();return k===null?null:Math.max(LIV.min,Math.ceil(k*LIV.trajets*LIV.eurKm/5)*5)};
-const grand=()=>total()+(S.mode==='livraison'&&liv()?liv():0);
+const deNuit=v=>/:nuit$/.test(v)||(/^[JS]:/.test(v)&&+v.slice(2)>=NUIT.des);
+const nuits=()=>S.mode==='livraison'?[S.hliv,S.hrec].filter(deNuit).length:0;
+const grand=()=>total()+(S.mode==='livraison'&&liv()?liv():0)+nuits()*NUIT.prix;
 const acompte=()=>Math.round(grand()*.2);
 const caution=()=>Math.ceil(total()*.4/10)*10;
 const loc=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
 const plus=(s,n)=>{const d=new Date(s+'T12:00');d.setDate(d.getDate()+n);return loc(d)};
 const fdate=(d,y=true)=>new Date(d+'T12:00').toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long',...(y?{year:'numeric'}:{})});
+/* ---------- Créneaux ---------- */
+const hh=m=>{m%=1440;return m?Math.floor(m/60)+'h'+(m%60?String(m%60).padStart(2,'0'):''):'minuit'};
+const hm=m=>{m%=1440;return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')};
+const travail=iso=>{const j=new Date(iso+'T12:00').getDay();return HOR.cdi&&j>0&&j<6};
+const trajet=()=>!S.geo?null:S.trajet&&S.trajet.g===S.geo.join()?S.trajet.min:Math.round(km()*2);
+const debut=()=>{const t=trajet();return t===null?HOR.min:Math.max(HOR.min,Math.ceil((HOR.depart+t+HOR.marge)/30)*30)};
+const demi=(a,b,k,min=0,s='')=>{const o=[];for(let m=a;m<=b;m+=30)if(m>=min)o.push([k+m,hh(m)+s]);return o};
+const FLOU=['',[['','Je ne sais pas encore']]],P50=` (+${NUIT.prix} €)`;
+function choixLiv(){
+ const min=S.date&&travail(S.date)?debut():0,v=S.date&&travail(plus(S.date,-1));
+ return [FLOU,['Le matin',demi(420,690,'J:',min)],['L’après-midi',demi(720,1050,'J:',min)],['Le soir',demi(1080,1290,'J:',min)],['La nuit',demi(1320,1410,'J:',min,P50)],
+  ['La veille',[...(v?[]:[['V:matin','La veille, le matin']]),['V:aprem','La veille, l’après-midi'+(v?` (dès ${hh(debut())})`:'')],['V:soir','La veille, le soir'],['V:nuit','La veille, après 22h'+P50]]]].filter(g=>g[1].length);
+}
+function choixRec(){
+ const min=/^J:/.test(S.hliv)?+S.hliv.slice(2)+60:0,v=S.date&&travail(plus(S.date,1));
+ return [FLOU,['Le soir même',demi(1080,1290,'S:',min)],['Le soir même, de nuit',demi(1320,1560,'S:',min,P50)],
+  ['Le lendemain',[...(v?[]:[['L:matin','Le lendemain matin']]),['L:aprem','Le lendemain après-midi'+(v?` (dès ${hh(debut())})`:'')],['L:soir','Le lendemain soir']]]].filter(g=>g[1].length);
+}
+const aLe=(g,v)=>g.some(x=>x[1].some(o=>o[0]===v));
+const opts=(g,v)=>g.map(([t,l])=>{const o=l.map(([k,n])=>`<option value="${k}" ${k===v?'selected':''}>${n}</option>`).join('');return t?`<optgroup label="${t}">${o}</optgroup>`:o}).join('');
+/* Un horaire devenu impossible (autre date, autre adresse) repasse à « Je ne sais pas encore » */
+function verifHoraires(){
+ if(S.mode==='livraison'){if(!aLe(choixLiv(),S.hliv))S.hliv='';if(!aLe(choixRec(),S.hrec))S.hrec=''}
+ else if(S.creneau===CR[0]&&S.date&&travail(S.date))S.creneau='';
+}
+const MOT={matin:'le matin',aprem:'l’après-midi',soir:'le soir',nuit:'après 22h'};
+const txtLiv=()=>!S.hliv?'':S.hliv[0]==='J'?'à '+hh(+S.hliv.slice(2)):'la veille, '+MOT[S.hliv.slice(2)];
+const txtRec=()=>!S.hrec?'':S.hrec[0]==='S'?(+S.hrec.slice(2)>=1440?'dans la nuit, à ':'le soir même, à ')+hh(+S.hrec.slice(2)):'le lendemain, '+MOT[S.hrec.slice(2)];
+const txtHor=()=>S.mode==='livraison'?[S.hliv&&'Livraison '+txtLiv(),S.hrec&&'Récupération '+txtRec()].filter(Boolean):S.creneau?['Retrait souhaité : '+S.creneau.toLowerCase()]:[];
 const days=d=>Math.round((new Date(d+'T12:00')-new Date(loc(new Date())+'T12:00'))/864e5);
 const ic=(p,s=22,w=1.8)=>{const o=typeof p==='string'?{s:p}:p;if(typeof p!=='string'&&w===1.8)w=1.6;
  return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${o.f?`<path d="${o.f}" fill="currentColor" stroke="none" opacity=".2"/>`:''}<path d="${o.s}"/>${o.p?`<path d="${o.p}" fill="currentColor" stroke="none"/>`:''}${o.d?`<path d="${o.d}" stroke-width="2.4"/>`:''}</svg>`};
 const pct=v=>Math.round((Math.min(Math.max(v,1),150)-1)/149*100);
 const INFO={f:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z',s:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0zM12 11.4v4.8',d:'M12 7.9h.01'};
+const MOON={f:'M19.5 14.8A8 8 0 1 1 10.2 4.4a6.4 6.4 0 0 0 9.3 10.4z',s:'M19.5 14.8A8 8 0 1 1 10.2 4.4a6.4 6.4 0 0 0 9.3 10.4z'};
 const CHECK='M5 12.5l4.5 4.5L19 7.5';
 const TRUCK={f:'M4 5h8.6A1.4 1.4 0 0 1 14 6.4V17H2.5V6.5A1.5 1.5 0 0 1 4 5z',s:'M4.6 17H4a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 4 5h8.6A1.4 1.4 0 0 1 14 6.4V17H9.4M14 9h3.5a1.6 1.6 0 0 1 1.3.65l2.4 3.25a1.6 1.6 0 0 1 .3.95v1.65A1.5 1.5 0 0 1 20 17h-.2M14 17h1M17.4 9v3.9h3.8M9.4 17.2a2.4 2.4 0 1 1-4.8 0 2.4 2.4 0 0 1 4.8 0zM19.8 17.2a2.4 2.4 0 1 1-4.8 0 2.4 2.4 0 0 1 4.8 0z'};
 const HOME={f:'M5.2 9.6L12 3.8l6.8 5.8v8.9a1.6 1.6 0 0 1-1.6 1.6H6.8a1.6 1.6 0 0 1-1.6-1.6z',s:'M2.8 11.4l8.2-7a1.55 1.55 0 0 1 2 0l8.2 7M5.2 9.6v8.9a1.6 1.6 0 0 0 1.6 1.6h10.4a1.6 1.6 0 0 0 1.6-1.6V9.6M9.6 20.1v-4.7a2.4 2.4 0 0 1 4.8 0v4.7'};
@@ -302,6 +339,7 @@ function suggest(){
 const SEND=()=>innerWidth<900?'Envoyer':'Envoyer ma demande';
 const NAMES=['Occasion','Matériel','Date et lieu','Coordonnées'];
 function render(){
+ if(S.step===2)verifHoraires();
  document.querySelectorAll('.prog div').forEach((e,i)=>{e.classList.toggle('on',i<=S.step);e.classList.toggle('cur',i===S.step)});
  $('#stepTxt').textContent=S.step<4?`Étape ${S.step+1} sur 4 · ${NAMES[S.step]}`:'Demande envoyée';
  $('#back').style.display=S.step>0&&S.step<4?'':'none';
@@ -317,7 +355,7 @@ function render(){
  $('#next').disabled=S.step===0&&!S.occ;
  $('#wrap').classList.toggle('solo',S.step===4);
  $('#side').innerHTML=side();
- save();
+ save();chercheTrajet();
 }
 function side(){
  const t=total(),help=`<div class="sbox"><p>${ic(TRUCK,21)}<span>Livraison partout en Île-de-France, dépôt en bas du camion.</span></p><p>${ic(HOME,21)}<span>Ou retrait gratuit au box à Soisy-sous-Montmorency (95).</span></p><p>${ic(CHAT,21)}<span>Une question ? <a href="https://wa.me/${WA}" target="_blank" rel="noopener">Écris-nous sur WhatsApp</a></span></p></div>`;
@@ -372,12 +410,19 @@ function s2(){
  <label class="f" for="rue">Adresse de livraison</label><div class="ac"><input class="inp" id="rue" autocomplete="off" placeholder="Commence à taper ton adresse" value="${esc(S.rue)}" role="combobox" aria-autocomplete="list" aria-controls="sug-rue" aria-expanded="false"><div class="sug" id="sug-rue" role="listbox"></div></div>
  <div class="row2"><div><label class="f" for="cp">Code postal</label><input class="inp" id="cp" inputmode="numeric" autocomplete="postal-code" maxlength="5" placeholder="95000" value="${esc(S.cp)}"></div><div><label class="f" for="ville">Ville</label><div class="ac"><input class="inp" id="ville" autocomplete="off" placeholder="Ex. Cergy" value="${esc(S.ville)}" role="combobox" aria-autocomplete="list" aria-controls="sug-ville" aria-expanded="false"><div class="sug" id="sug-ville" role="listbox" style="left:auto;width:min(300px,88vw)"></div></div></div></div>`:
  `<div class="tip">${ic(INFO,20)}<span>Tu peux récupérer la veille et rendre le lendemain : on cale l’horaire ensemble. On t’aide à charger. L’adresse exacte du box t’est envoyée avec la confirmation.</span></div>`}
- <span class="f">${S.mode==='livraison'?'Livraison souhaitée':'Retrait souhaité'} <small>(facultatif)</small></span>
- <div class="pills">${CR.map(x=>`<button data-cr="${x}" class="${S.creneau===x?'on':''}" aria-pressed="${S.creneau===x}">${x}</button>`).join('')}</div>
+ ${S.mode==='livraison'?`
+ <label class="f" for="hliv">Heure de livraison <small>(facultatif)</small></label><select class="inp" id="hliv">${opts(choixLiv(),S.hliv)}</select>
+ <label class="f" for="hrec">On récupère le matériel quand ? <small>(facultatif)</small></label><select class="inp" id="hrec">${opts(choixRec(),S.hrec)}</select>
+ ${S.date&&travail(S.date)?`<div class="tip">${ic(INFO,20)}<span>En semaine, on livre ${S.geo?'à ton adresse ':''}à partir de <b>${hh(debut())}</b>.</span></div>`:''}
+ <div class="tip ${nuits()?'warn':''}">${ic(MOON,20)}<span>${nuits()?`Tarif de nuit ajouté : <b>+${nuits()*NUIT.prix} €</b>${nuits()>1?` (livraison et récupération, ${NUIT.prix} € chacune)`:''}.`:`Tarif de nuit dès 22h : +${NUIT.prix} € par passage.`}</span></div>`:`
+ <span class="f">Retrait souhaité <small>(facultatif)</small></span>
+ <div class="pills">${CR.filter(x=>x!==CR[0]||!(S.date&&travail(S.date))).map(x=>`<button data-cr="${x}" class="${S.creneau===x?'on':''}" aria-pressed="${S.creneau===x}">${x}</button>`).join('')}</div>
+ ${S.date&&travail(S.date)?`<div class="tip">${ic(INFO,20)}<span>En semaine, retrait au box à partir de <b>${hh(HOR.min)}</b>.</span></div>`:''}`}
  <div class="err" id="err" role="alert"></div>`;
 }
 function livLine(){const L=S.mode==='livraison',v=liv();
- return `<div class="it"><span>${L?'Livraison':'Retrait au box'}</span><small>${L?(v?`estimée, environ ${Math.round(km())} km`:'selon la distance'):'gratuit'}</small><span class="p">${L?(v?v+' €':'à venir'):'0 €'}</span></div>`}
+ return `<div class="it"><span>${L?'Livraison':'Retrait au box'}</span><small>${L?(v?`estimée, environ ${Math.round(km())} km`:'selon la distance'):'gratuit'}</small><span class="p">${L?(v?v+' €':'à venir'):'0 €'}</span></div>`
+ +(nuits()?`<div class="it"><span>Tarif de nuit</span><small>${nuits()>1?`livraison et récupération, 2 × ${NUIT.prix} €`:deNuit(S.hliv)?'livraison après 22h':'récupération après 22h'}</small><span class="p">${nuits()*NUIT.prix} €</span></div>`:'')}
 function items(){
  return ORDER.filter(k=>S.Q[k]).map(k=>`<div class="it"><span>${I[k].n}${k==='vaisselle'?(S.sale?' (rendue sale)':' (rendue propre)'):''}</span><small>${S.Q[k]} × ${pv(k)} €</small><span class="p">${S.Q[k]*pv(k)} €</span></div>`).join('');
 }
@@ -386,8 +431,8 @@ function devis(edit=true){
  return `<div class="devis">
  <div class="dh"><b>Ton estimation</b><span>${esc(S.occ)} · ${S.inv} invités</span></div>
  <div class="dsec"><div class="ttl">Quand et où ${m(2)}</div>
-  <p>${S.date?fdate(S.date):''}${S.creneau?' · '+S.creneau.toLowerCase():''}</p>
-  <p>${L?`Livraison : ${esc(S.rue)}, ${esc(S.cp)} ${esc(S.ville)}`:'Retrait au box (Soisy-sous-Montmorency, 95)'}</p></div>
+  <p>${S.date?fdate(S.date):''}</p>
+  <p>${L?`Livraison : ${esc(S.rue)}, ${esc(S.cp)} ${esc(S.ville)}`:'Retrait au box (Soisy-sous-Montmorency, 95)'}</p>${txtHor().map(x=>`<p>${x}</p>`).join('')}</div>
  <div class="dsec"><div class="ttl">Matériel ${m(1)}</div>${items()}
   ${livLine()}</div>
  <div class="dtot"><span>Total estimé</span><b>${grand()} €</b></div>
@@ -406,7 +451,7 @@ function s3(){
  <div class="err" id="err" role="alert"></div>`;
 }
 function s4(){
- const msg=`Bonjour Eventys, je viens d’envoyer ma demande pour le ${fdate(S.date)}, ${S.inv} invités, ${S.occ.toLowerCase()}. ${ORDER.filter(k=>S.Q[k]).map(k=>S.Q[k]+' '+I[k].n.toLowerCase()).join(', ')}. Total estimé ${total()} €. ${S.mode==='livraison'?'Livraison à '+S.ville:'Retrait au box'}. ${S.nom}`;
+ const msg=`Bonjour Eventys, je viens d’envoyer ma demande pour le ${fdate(S.date)}, ${S.inv} invités, ${S.occ.toLowerCase()}. ${ORDER.filter(k=>S.Q[k]).map(k=>S.Q[k]+' '+I[k].n.toLowerCase()).join(', ')}. Total estimé ${grand()} €. ${S.mode==='livraison'?'Livraison à '+S.ville:'Retrait au box'}.${txtHor().map(x=>' '+x+'.').join('')} ${S.nom}`;
  return `<div style="text-align:center;padding-top:10px"><div style="width:76px;height:76px;border-radius:99px;background:var(--bx);color:#fff;display:inline-flex;align-items:center;justify-content:center">${ic(CHECK,40,2.4)}</div>
  <h1 style="margin-top:16px">Merci ${esc(S.nom.trim().split(' ')[0])} !</h1><p class="sub">Ta demande pour le ${fdate(S.date)} est bien arrivée.</p></div>
  <ol class="steps"><li><b>On vérifie tout</b>Disponibilité du matériel et prix de la livraison.</li><li><b>Tu reçois ton devis sur WhatsApp</b>Au ${esc(S.tel)}, en général dans la journée.</li><li><b>Tu bloques ta date</b>Avec l’acompte de 20 % (${acompte()} €).</li></ol>
@@ -433,6 +478,13 @@ function cal(min){
 /* ---------- Disponibilités (réservations confirmées dans l'app) ---------- */
 const SB='https://qtktxkolgxytroblylae.supabase.co',SBK='sb_publishable_Wf4Qc4XkVxI9-5fnFoRoVg_1Yir0Jlt';
 const rpc=(fn,a)=>fetch(SB+'/rest/v1/rpc/'+fn,{method:'POST',headers:{apikey:SBK,Authorization:'Bearer '+SBK,'Content-Type':'application/json'},body:JSON.stringify(a||{})}).then(async r=>{const t=await r.text();if(!r.ok){let m='';try{m=JSON.parse(t).message}catch(e){}throw new Error(m||'erreur')}return t?JSON.parse(t):null});
+/* Redessine sans perdre la saisie ni la position */
+function redessine(){grab();const a=document.activeElement,i=a&&a.id,y=scrollY;render();scrollTo(0,y);if(i&&$('#'+i))$('#'+i).focus({preventScroll:true})}
+/* Mode CDI : durée réelle de la route depuis le box (calcul d'itinéraire de l'État, gratuit). Sans réponse : estimation selon la distance. */
+let trajetEn='';
+async function chercheTrajet(){if(!HOR.cdi||S.mode!=='livraison'||!S.geo)return;const g=S.geo.join();if(trajetEn===g||(S.trajet&&S.trajet.g===g))return;trajetEn=g;
+ try{const r=await fetch(`https://data.geopf.fr/navigation/itineraire?resource=bdtopo-osrm&profile=car&optimization=fastest&getSteps=false&getBbox=false&start=${LIV.box.join()}&end=${g}`);const j=await r.json();
+  if(j.duration>0&&S.geo&&S.geo.join()===g){S.trajet={g,min:Math.round(j.duration/60)};if(S.step===2)redessine();else save()}}catch(e){}}
 const BOOK={},asked={};
 function loadMonth(mo){if(asked[mo])return;asked[mo]=1;const [y,m]=mo.split('-').map(Number),end=loc(new Date(y,m,0));
  rpc('dispo_mois',{p_debut:mo+'-01',p_fin:end}).then(j=>{Object.assign(BOOK,j||{});BOOK['_'+mo]=1;if(S.step===2){const yy=scrollY;render();scrollTo(0,yy)}}).catch(()=>{asked[mo]=0})}
@@ -493,6 +545,7 @@ async function geocode(){if(S.geo||S.mode!=='livraison'||!S.ville.trim())return;
  try{const r=await fetch('https://data.geopf.fr/geocodage/search?limit=1&q='+encodeURIComponent(`${S.rue} ${S.cp} ${S.ville}`));const j=await r.json();const f=(j.features||[])[0];
   if(f&&!S.geo){S.geo=f.geometry.coordinates;const y=scrollY;render();scrollTo(0,y)}}catch(e){}}
 $('#main').addEventListener('change',e=>{const id=e.target.id;if(['rue','cp','ville'].includes(id))geocode();
+ if(id==='hliv'||id==='hrec'){S[id]=e.target.value;redessine()}
  if(id==='invR'||id==='inv'||id==='date'){grab();
   const y=scrollY;render();scrollTo(0,y)}});
 $('#back').onclick=()=>{grab();S.step--;sheetOpen=false;render();scrollTo(0,0)};
@@ -511,8 +564,9 @@ $('#next').onclick=()=>{grab();if($('#err'))$('#err').textContent='';
 let busy=false;
 async function send(){if(busy)return;busy=true;const nb=$('#next');nb.disabled=true;$('#nextTxt').textContent='Envoi en cours…';
  const items={};ORDER.forEach(k=>{if(S.Q[k])items[k]=S.Q[k]});
- const infos=['Demande en ligne',`${S.occ}, ${S.inv} invités`,S.creneau&&('Moment : '+S.creneau),S.Q.vaisselle&&('Vaisselle rendue '+(S.sale?'sale (3 €/kit)':'propre (2 €/kit)')),S.src&&('Connu via '+S.src),`Estimation page : ${total()} € de matériel`+(S.mode==='livraison'&&liv()?` + livraison estimée ${liv()} € (≈${Math.round(km())} km)`:'')].filter(Boolean).join(' · ');
- try{await rpc('demande_client_v2',{p_nom:S.nom.trim(),p_tel:S.tel.trim(),p_date:S.date,p_mode:S.mode,p_adr:S.mode==='livraison'?`${S.rue.trim()}, ${S.cp}`:'',p_ville:S.mode==='livraison'?S.ville.trim():'',p_items:items,p_infos:infos,p_note:S.note.trim()});
+ const infos=['Demande en ligne',`${S.occ}, ${S.inv} invités`,...txtHor(),S.Q.vaisselle&&('Vaisselle rendue '+(S.sale?'sale (3 €/kit)':'propre (2 €/kit)')),S.src&&('Connu via '+S.src),`Estimation page : ${total()} € de matériel`+(S.mode==='livraison'&&liv()?` + livraison estimée ${liv()} € (≈${Math.round(km())} km)`:'')+(nuits()?` + tarif de nuit ${nuits()*NUIT.prix} €`:'')].filter(Boolean).join(' · ');
+ const L=S.mode==='livraison',J=L&&/^J:/.test(S.hliv)?+S.hliv.slice(2):null,R=L&&/^S:/.test(S.hrec)?+S.hrec.slice(2):null;
+ try{await rpc('demande_client_v3',{p_nom:S.nom.trim(),p_tel:S.tel.trim(),p_date:S.date,p_mode:S.mode,p_adr:S.mode==='livraison'?`${S.rue.trim()}, ${S.cp}`:'',p_ville:S.mode==='livraison'?S.ville.trim():'',p_items:items,p_infos:infos,p_note:S.note.trim(),p_heure:J===null?null:hm(J),p_retour:R===null?null:R>=1440?plus(S.date,1):S.date,p_heure_retour:R===null?null:hm(R)});
   busy=false;S.step=4;sheetOpen=false;render();scrollTo(0,0);
  }catch(e){busy=false;nb.disabled=false;$('#nextTxt').textContent=SEND();
   $('#err').textContent=/trop de demandes/.test(e.message)?'Beaucoup de demandes en ce moment : réessaie dans un moment ou écris-nous sur WhatsApp.':'L’envoi n’a pas marché. Vérifie ta connexion et réessaie, ou écris-nous sur WhatsApp.';$('#err').scrollIntoView({block:'center'})}}
@@ -524,6 +578,7 @@ function openZoom(k){const o=document.createElement('div');o.className='lb';o.se
 addEventListener('scroll',()=>$('#top').classList.toggle('sc',scrollY>4),{passive:true});
 if(S.date&&days(S.date)<1)S.date='';
 render();
+rpc('horaires').then(j=>{HOR.cdi=!!(j&&j.cdi);if(HOR.cdi&&S.step===2)redessine()}).catch(()=>{});
 }
 </script>
 </body>

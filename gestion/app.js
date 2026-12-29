@@ -17,7 +17,7 @@ function tick(){const d=new Date();TODAY=localIso(d);NOW=pad(d.getHours())+':'+p
 tick();
 const addDays=(iso,n)=>{const d=new Date(iso+'T12:00:00');d.setDate(d.getDate()+n);return localIso(d)};
 const nextSat=()=>{const d=new Date(TODAY+'T12:00:00');return addDays(TODAY,((6-d.getDay())+7)%7||7)};
-const DEFSET={accueilAuto:true,acompte:30,hiver:false,min:100,livMin:60,livPub:false,charge:30,marge:10,livDef:80,camDef:75,paiement:'',msgs:{},cn:{}};
+const DEFSET={accueilAuto:true,cdi:false,acompte:30,hiver:false,min:100,livMin:60,livPub:false,charge:30,marge:10,livDef:80,camDef:75,paiement:'',msgs:{},cn:{}};
 const lsGet=(k,d)=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}};
 const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 const S={
@@ -400,6 +400,7 @@ function vReglages(){
    <div class="rw"><div class="grow"><div class="b">Livraison à partir de</div><div class="sm mut">Montré au client si le prix est visible</div></div>${stp('data-act="set" data-f="livMin" data-d="-5"','data-act="set" data-f="livMin" data-d="5"',eur(s.livMin))}</div>
    <div class="rw"><div class="grow"><div class="b">Temps de chargement</div><div class="sm mut">Au box, avant de partir</div></div>${stp('data-act="set" data-f="charge" data-d="-5"','data-act="set" data-f="charge" data-d="5"',s.charge+' min')}</div>
    <div class="rw"><div class="grow"><div class="b">Marge de sécurité</div><div class="sm mut">Ajoutée au trajet</div></div>${stp('data-act="set" data-f="marge" data-d="-5"','data-act="set" data-f="marge" data-d="5"',s.marge+' min')}</div>
+   ${sw(s.cdi,'cdi')}<div class="grow"><div class="b">Mode CDI</div><div class="sm mut">${s.cdi?'Lien client : du lundi au vendredi, départ à 14h au plus tôt, livraison dès 14h30 ou plus selon le trajet':'Lien client : livraison possible à toute heure, tous les jours'}</div></div><span class="sw"></span></button>
    ${sw(s.livPub,'livpub')}<div class="grow"><div class="b">Prix de livraison sur le lien client</div><div class="sm mut">${s.livPub?'Visible : « à partir de '+eur(s.livMin)+' »':'Caché : tu fixes la livraison sur WhatsApp'}</div></div><span class="sw"></span></button>
    ${sw(s.hiver,'hiver')}<div class="grow"><div class="b">Tarif hiver</div><div class="sm mut">Chaise à ${eur(CAT.hiverChaise)} au lieu de ${eur(itemOf('chaise').p)}</div></div><span class="sw"></span></button></div>
   <div class="gt">Lien client</div>
@@ -731,6 +732,7 @@ document.addEventListener('click',e=>{
   else if(a==='copy'){copy(g.t)}
   else if(a==='set'){const v=(+S.set[g.f]||0)+(+g.d);S.set[g.f]=Math.max(0,g.f==='acompte'?Math.min(100,v):v);saveSet();render()}
   else if(a==='hiver'){S.set.hiver=!S.set.hiver;saveSet(true);render()}
+  else if(a==='cdi'){S.set.cdi=!S.set.cdi;saveSet(true);render();toast(S.set.cdi?'Mode CDI activé':'Mode CDI désactivé')}
   else if(a==='livpub'){S.set.livPub=!S.set.livPub;saveSet(true);render()}
   else if(a==='step'){
     if(g.scope==='nf'){const it=S.nf.items;it[g.k]=Math.max(0,(it[g.k]||0)+(+g.d));render()}
